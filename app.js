@@ -81,8 +81,7 @@ async function boot() {
   try {
     const { data } = await sb.auth.getSession();
     if (data.session && await loadMe()) { renderApp(); return; }
-    const st = await rpc('setup_status');
-    if (!st.ready) renderSetup(); else renderLogin();
+    renderLogin();
   } catch (e) {
     $('#app').replaceChildren(el('div', { class: 'loading' }, el('div', { style: 'text-align:center;color:var(--gold-l)' }, wm(),
       el('p', null, 'تعذّر الاتصال بالسيرفر: ' + errMsg(e)), el('button', { class: 'btn g', onclick: boot }, 'حاول تاني'))));
@@ -101,8 +100,7 @@ function heroSlides() {
   const imgs = photos.map((p, i) => el('img', { class: 'slide ' + (p.fit || 'cover') + (i === 0 ? ' on' : ''), src: p.src, alt: i === 0 ? 'كتف كافيه' : '' }));
   if (imgs.length > 1) { let k = 0; clearInterval(S.slideT); S.slideT = setInterval(() => { imgs[k].classList.remove('on'); k = (k + 1) % imgs.length; imgs[k].classList.add('on'); }, 6000); }
   return el('section', { class: 'hero' }, imgs,
-    el('div', { class: 'cap' }, el('div', null, el('h1', null, 'كتف · Specialty Café'), el('p', null, 'نظام الكاشير والإدارة: المبيعات والشيفتات والخزنة والمخزون والتقارير في مكان واحد.')),
-      el('div', { class: 'feats' }, el('span', null, 'دخول بحساب لكل موظف'), el('span', null, 'تقارير للمالك على الإيميل'), el('span', null, 'تقفيل تلقائي 1:30'))));
+    el('div', { class: 'cap' }, el('div', { class: 'brand' }, el('span', { class: 'k' }, 'KATF'), el('span', { class: 'd' }), el('span', { class: 'c' }, 'SPECIALTY CAFÉ'))));
 }
 function pwField(id, label, ac) {
   const inp = el('input', { id, type: 'password', autocomplete: ac || 'current-password', required: true, minlength: 6 });
@@ -128,39 +126,17 @@ function renderLogin(msg) {
     } catch (er) { msgEl.textContent = errMsg(er); btn.disabled = false; btn.textContent = 'تسجيل الدخول'; }
   } },
     wm(), el('div', { class: 'sep' }, 'CAFÉ'),
-    el('p', { class: 'sub' }, 'أهلًا بيك. سجّل دخولك بحسابك عشان تبدأ الشيفت'),
+    el('h2', { class: 'ttl' }, 'تسجيل الدخول'),
     el('label', { class: 'fld' }, 'اسم المستخدم', u), pwField('lp', 'الباسورد'),
     btn, msgEl,
-    el('div', { class: 'foot' }, el('div', { class: 'lock' }, '🔒 اتصال آمن · كل موظف بحسابه وصلاحياته'), el('div', null, 'نسيت الباسورد؟ المالك يقدر يغيّره من شاشة الموظفين')));
+    el('div', { class: 'foot' }, el('div', { class: 'lock' }, lockIcon(), 'اتصال آمن')));
   $('#app').replaceChildren(el('div', { class: 'auth' }, heroSlides(), el('section', { class: 'panel' }, form)));
   setTimeout(() => u.focus(), 50);
 }
-function renderSetup() {
-  const msgEl = el('div', { class: 'lmsg', role: 'alert' });
-  const inp = (id, v, extra) => el('input', Object.assign({ id, value: v || '', required: true }, extra || {}));
-  const btn = el('button', { class: 'btn big', type: 'submit' }, 'تجهيز النظام');
-  const form = el('form', { class: 'form setup', onsubmit: async e => {
-    e.preventDefault(); msgEl.textContent = '';
-    const g = id => $('#' + id).value.trim();
-    if ($('#op').value !== $('#op2').value) { msgEl.textContent = 'باسورد المالك مش متطابق'; return; }
-    btn.disabled = true; btn.textContent = 'جارِ التجهيز...';
-    try {
-      await rpc('bootstrap', { o_user: g('ou').toLowerCase(), o_name: g('on'), o_pw: $('#op').value, m_user: g('mu').toLowerCase(), m_name: g('mn'), m_pw: $('#mp').value });
-      toast('النظام اتجهز. سجّل دخولك بحساب المالك');
-      renderLogin();
-    } catch (er) { msgEl.textContent = errMsg(er); btn.disabled = false; btn.textContent = 'تجهيز النظام'; }
-  } },
-    wm(), el('p', { class: 'sub' }, 'أول تشغيل: اعمل حساب المالك وحساب المدير. الخطوة دي بتحصل مرة واحدة بس'),
-    el('div', { class: 'grp' }, el('h3', null, 'حساب المالك (صلاحيات كاملة)'),
-      el('label', { class: 'fld' }, 'الاسم', inp('on', 'عمر')),
-      el('label', { class: 'fld' }, 'اسم المستخدم (إنجليزي صغير)', inp('ou', 'omar', { dir: 'ltr', autocapitalize: 'off', pattern: '[a-z0-9_.]{3,20}' })),
-      pwField('op', 'الباسورد (6 على الأقل)', 'new-password'), pwField('op2', 'تأكيد الباسورد', 'new-password')),
-    el('div', { class: 'grp' }, el('h3', null, 'حساب المدير'),
-      el('label', { class: 'fld' }, 'الاسم', inp('mn', 'زياد')),
-      el('label', { class: 'fld' }, 'اسم المستخدم', inp('mu', 'ziad', { dir: 'ltr', autocapitalize: 'off', pattern: '[a-z0-9_.]{3,20}' })),
-      pwField('mp', 'باسورد زياد (6 على الأقل)', 'new-password')),
-    btn, msgEl);
-  $('#app').replaceChildren(el('div', { class: 'auth' }, heroSlides(), el('section', { class: 'panel' }, form)));
+function lockIcon() {
+  return svg('svg', { viewBox: '0 0 24 24', width: 14, height: 14, 'aria-hidden': 'true' },
+    svg('rect', { x: 5, y: 10.5, width: 14, height: 10, rx: 2.5, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8 }),
+    svg('path', { d: 'M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' }));
 }
 async function logout(expired) {
   try { if (S.me && !expired) await rpc('log_event', { p_action: 'logout', p_details: {} }); } catch (e) { }
@@ -174,25 +150,32 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 /* ============================ shell ============================ */
 const VIEWS = [
   ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['shift', 'الشيفت', 'manager'], ['cash', 'الخزنة والمصروفات', 'manager'],
-  ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'لوحة المالك', 'owner'], ['reports', 'التقارير', 'owner'],
-  ['staff', 'الموظفين', 'owner'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'owner']];
+  ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'], ['reports', 'التقارير', 'owner'],
+  ['staff', 'الموظفين', 'owner'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
+const canView = v => v[2] === 'admin' ? !!(S.me && S.me.is_admin) : can(v[2]);
 const defaultView = () => S.me.role === 'owner' ? 'dash' : 'pos';
 function topBar() {
   const sh = S.shift;
   return el('header', { class: 'top', id: 'top' }, wm(),
-    el('nav', { class: 'nav', 'aria-label': 'الأقسام' }, VIEWS.filter(v => can(v[2])).map(([k, t]) =>
+    el('nav', { class: 'nav', 'aria-label': 'الأقسام' }, VIEWS.filter(canView).map(([k, t]) =>
       el('button', { 'aria-current': S.view === k ? 'page' : null, onclick: () => { S.view = k; renderApp(); } }, t))),
     el('div', { class: 'who' },
       sh ? el('span', { class: 'pill on' }, 'شيفت ' + SHS[sh.type] + ' مفتوح') : el('span', { class: 'pill off' }, 'مفيش شيفت مفتوح'),
       S.dayClosed ? el('span', { class: 'pill w' }, 'اليوم متقفل') : null,
+      can('owner') ? el('button', { class: 'xlbtn', title: 'تصدير السيستم كله Excel', 'aria-label': 'تصدير Excel', onclick: excelDlg }, xlIcon(), el('span', null, 'Excel')) : null,
       el('span', null, el('b', null, S.me.name), ' · ', ROLE[S.me.role]),
       el('button', { class: 'btn ghost sm', onclick: () => logout() }, 'خروج')));
+}
+function xlIcon() {
+  return svg('svg', { viewBox: '0 0 24 24', width: 18, height: 18, 'aria-hidden': 'true' },
+    svg('rect', { x: 3, y: 3, width: 18, height: 18, rx: 4, fill: '#D6C29A' }),
+    svg('path', { d: 'M8 7.5l8 9M16 7.5l-8 9', stroke: '#3A4134', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
 }
 function rerenderTop() { const t = $('#top'); if (t) t.replaceWith(topBar()); }
 const VIEWFN = {};
 async function renderApp() {
   if (!S.me) return renderLogin();
-  if (!VIEWS.find(v => v[0] === S.view && can(v[2]))) S.view = defaultView();
+  if (!VIEWS.find(v => v[0] === S.view && canView(v))) S.view = defaultView();
   const main = el('main', null, el('div', { class: 'empty' }, 'جارِ التحميل...'));
   $('#app').replaceChildren(topBar(), main);
   try { const v = await VIEWFN[S.view](); main.replaceChildren(v); }
@@ -445,27 +428,31 @@ VIEWFN.cash = async () => {
     const nm = Object.fromEntries(staff.map(s => [s.id, s.name]));
     const sum = k => rows.filter(r => r.kind === k).reduce((s, r) => s + +r.amount, 0);
     const live = S.shift ? await rpc('shift_live') : null;
+    const exps = rows.filter(r => r.kind === 'exp'); const byCat = {}; exps.forEach(r => { byCat[r.category] = (byCat[r.category] || 0) + +r.amount; });
     box.replaceChildren(
       el('div', { class: 'head' }, el('h2', null, 'الخزنة والمصروفات'), el('div', { class: 'row' }, el('input', { class: 'i', type: 'date', value: day, onchange: e => { day = e.target.value; load(); } }),
         el('button', { class: 'btn', onclick: () => cashDlg('exp', load) }, 'تسجيل مصروف'), el('button', { class: 'btn r', onclick: () => cashDlg('wd', load) }, 'سحب نقدي / طوارئ'), el('button', { class: 'btn o', onclick: () => cashDlg('in', load) }, 'إيداع فلوس حي'))),
-      el('div', { class: 'kpis' }, live ? kpi('الكاش المتوقع في الدرج الآن', fmt(live.expected), true) : kpi('الدرج', 'مفيش شيفت مفتوح', true),
-        kpi('المصروفات', fmt(sum('exp'))), kpi('المسحوبات', fmt(sum('wd'))), kpi('الإيداعات', fmt(sum('in')))),
-      el('div', { class: 'card' }, table(['الوقت', 'النوع', 'البند', 'البيان', 'المبلغ', 'من الدرج', 'بواسطة'], rows.map(r => el('tr', null, el('td', null, tm(r.created_at)),
+      el('div', { class: 'kpis' }, live ? kpiX('الكاش المتوقع في الدرج الآن', live.expected, { dark: true }) : kpi('الدرج', 'مفيش شيفت مفتوح', true),
+        kpiX('المصروفات', sum('exp'), { sub: exps.length + ' عملية' }), kpiX('المسحوبات', sum('wd'), { tone: sum('wd') ? 'warn' : '' }), kpiX('الإيداعات', sum('in'))),
+      el('div', { class: 'g2' },
+        chartCard('المصروفات حسب البند', barsH(Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v })), { empty: 'مفيش مصروفات في اليوم ده' })),
+        chartCard('المصروفات حسب طريقة الدفع', donut(Object.entries(EXPPAY).map(([k, v], i) => ({ k: v, v: exps.filter(r => payOf(r) === k).reduce((s, r) => s + +r.amount, 0), c: [CH.olive, CH.goldD, CH.red, CH.leaf][i] })), { empty: 'مفيش مصروفات في اليوم ده' }))),
+      el('div', { class: 'card' }, table(['الوقت', 'النوع', 'البند', 'البيان', 'المبلغ', 'طريقة الدفع', 'بواسطة'], rows.map(r => el('tr', null, el('td', null, tm(r.created_at)),
         el('td', null, el('span', { class: 'pill ' + (r.kind === 'wd' ? 'off' : r.kind === 'in' ? 'on' : 'n') }, r.kind === 'exp' ? 'مصروف' : r.kind === 'wd' ? 'سحب' : 'إيداع')),
-        el('td', null, r.category), el('td', null, r.note), el('td', { class: 'b' }, fmt(r.amount)), el('td', null, r.from_drawer ? 'نعم' : 'لا'), el('td', null, nm[r.created_by] || '—'))))));
+        el('td', null, r.category), el('td', null, r.note), el('td', { class: 'b' }, fmt(r.amount)), el('td', null, r.kind === 'exp' ? el('span', { class: 'pm ' + payOf(r) }, EXPPAY[payOf(r)]) : 'الخزنة'), el('td', null, nm[r.created_by] || '—'))))));
   };
   await load(); return box;
 };
 function cashDlg(kind, after) {
   const cat = el('select', { class: 'i' }, EXPCATS.map(c => el('option', null, c))); const amt = el('input', { class: 'i', inputmode: 'decimal' }); const note = el('input', { class: 'i' });
-  const fd = el('input', { type: 'checkbox', checked: true });
+  const pm = el('select', { class: 'i' }, Object.entries(EXPPAY).map(([k, v]) => el('option', { value: k }, k === 'drawer' ? 'من الخزنة (درج الكاشير)' : v)));
   const ttl = { exp: 'تسجيل مصروف', wd: 'سحب نقدي / مسحوبات طوارئ', in: 'إيداع فلوس حي في الدرج' }[kind];
   const ov = modal([el('h3', null, ttl), kind === 'wd' ? el('p', { class: 'notice warn' }, 'السحب هيتخصم من الدرج ويتبعت للمالك فورًا.') : null,
     el('div', { class: 'grid' }, kind === 'exp' ? el('label', { class: 'f' }, 'البند', cat) : null, el('label', { class: 'f' }, 'المبلغ', amt), el('label', { class: 'f' }, 'البيان (إيه ولمين)', note),
-      kind === 'exp' ? el('label', { class: 'c' }, fd, 'اتدفع من درج الكاشير') : null,
+      kind === 'exp' ? el('label', { class: 'f' }, 'طريقة الدفع', pm) : null,
       kind === 'exp' ? el('p', { class: 'small muted', style: 'margin:0' }, 'مشتريات الخامات الأفضل تتسجل من "المخزون ← استلام" عشان تدخل المخزون وتتحسب في تكلفة الأصناف.') : null),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
-      await rpc('cash_add', { p_kind: kind, p_category: cat.value, p_amount: +amt.value, p_from_drawer: fd.checked, p_note: note.value }); ov.remove(); toast('اتسجل'); after();
+      await rpc('cash_add', { p_kind: kind, p_category: cat.value, p_amount: +amt.value, p_from_drawer: pm.value === 'drawer', p_note: note.value, p_pay: kind === 'exp' ? pm.value : null }); ov.remove(); toast('اتسجل'); after();
     }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
 
@@ -475,12 +462,15 @@ VIEWFN.inv = async () => {
   const load = async () => {
     const inv = await rpc('inventory') || []; const today = S.biz;
     const st = i => i.stock <= 0 ? ['off', 'نفد'] : i.stock <= i.min_qty ? ['w', 'قرب يخلص'] : (i.max_qty > 0 && i.stock > i.max_qty) ? ['n', 'فائض'] : ['on', 'تمام'];
-    const value = inv.reduce((s, i) => s + Math.max(0, i.stock) * i.unit_cost, 0);
+    const value = inv.reduce((s, i) => s + Math.max(0, i.stock) * i.unit_cost, 0); const low = inv.filter(i => i.stock <= i.min_qty);
     box.replaceChildren(
       el('div', { class: 'head' }, el('h2', null, 'المخزون'), el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => ingDlg(null, load) }, 'خامة جديدة'),
-        el('button', { class: 'btn o', onclick: () => download('katf-inventory-' + today + '.csv', csv([['الخامة', 'الوحدة', 'الرصيد', 'الحد الأدنى', 'الحد الأقصى', 'تكلفة الوحدة', 'القيمة', 'أقرب انتهاء'], ...inv.map(i => [i.name, UNITS[i.unit], i.stock, i.min_qty, i.max_qty, i.unit_cost, Math.max(0, i.stock) * i.unit_cost, i.next_exp || ''])])) }, 'تصدير CSV'))),
-      el('div', { class: 'kpis' }, kpi('قيمة المخزون بالتكلفة', fmt(value), true), kpi('خامات قربت تخلص', inv.filter(i => i.stock <= i.min_qty).length),
-        kpi('تنتهي خلال 7 أيام', inv.filter(i => i.next_exp && i.next_exp <= addDays(today, 7)).length), kpi('عدد الخامات', inv.length)),
+        el('button', { class: 'btn g', onclick: e => act(e.currentTarget, () => exportInventory(inv)) }, xlIcon(), ' تصدير Excel'))),
+      el('div', { class: 'kpis' }, kpiX('قيمة المخزون بالتكلفة', value, { dark: true }), kpiX('خامات قربت تخلص', low.length, { fmt: n => num(n, 0), tone: low.length ? 'bad' : '' }),
+        kpiX('تنتهي خلال 7 أيام', inv.filter(i => i.next_exp && i.next_exp <= addDays(today, 7)).length, { fmt: n => num(n, 0) }), kpiX('عدد الخامات', inv.length, { fmt: n => num(n, 0) })),
+      inv.length ? el('div', { class: 'g2' },
+        chartCard('مستوى الخامات مقارنة بالحد الأقصى', stockBars(inv), el('span', { class: 'lgd' }, el('i', { class: 'r' }), 'نفد / قرب يخلص', el('i', { class: 'a' }), 'قريب من الحد', el('i', { class: 'g' }), 'تمام')),
+        chartCard('أكتر خامات استهلاكًا (7 أيام) بالتكلفة', barsH(inv.map(i => ({ k: i.name, v: +i.used7 * +i.unit_cost, s: num(i.used7) + ' ' + UNITS[i.unit] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 8), { empty: 'مفيش استهلاك مسجّل لسه' }))) : null,
       inv.length ? null : el('p', { class: 'notice' }, 'ابدأ بإضافة الخامات (بن، لبن، سكر، أكواب...) وبعدين "استلام" كمية لكل خامة. بعدها اربط كل صنف بالريسبي من شاشة المنيو عشان الخصم من المخزون يبقى أوتوماتيك.'),
       el('div', { class: 'card' }, table(['الخامة', 'الرصيد', 'أدنى / أقصى', 'تكلفة الوحدة', 'استهلاك 7 أيام', 'أقرب انتهاء', 'الحالة', ''], inv.map(i => {
         const [c, t] = st(i); const exSoon = i.next_exp && i.next_exp <= addDays(today, 7);
@@ -492,6 +482,14 @@ VIEWFN.inv = async () => {
   };
   await load(); return box;
 };
+function stockBars(inv) {
+  const rows = inv.map(i => { const cap = +i.max_qty > 0 ? +i.max_qty : Math.max(+i.min_qty * 3, +i.stock, 1); const p = Math.max(0, Math.min(1, +i.stock / cap));
+    const lvl = i.stock <= 0 || i.stock <= i.min_qty ? 'r' : i.stock <= i.min_qty * 1.5 ? 'a' : 'g'; return { i, p, lvl, minP: Math.min(1, +i.min_qty / cap) }; })
+    .sort((a, b) => ({ r: 0, a: 1, g: 2 }[a.lvl] - { r: 0, a: 1, g: 2 }[b.lvl]) || a.p - b.p).slice(0, 12);
+  return el('div', { class: 'stk' }, rows.map((x, k) => el('div', { class: 'sr ' + x.lvl },
+    el('div', { class: 'sn' }, x.i.name), el('div', { class: 'st' }, el('i', { style: `width:${Math.max(x.p > 0 ? 2 : 0, x.p * 100)}%;animation-delay:${k * 50}ms` }), el('u', { style: `right:${x.minP * 100}%`, title: 'الحد الأدنى' })),
+    el('div', { class: 'sv' }, num(x.i.stock) + ' ' + UNITS[x.i.unit]))));
+}
 function ingDlg(i, after) {
   i = i || {}; const n = el('input', { class: 'i', value: i.name || '' }); const u = el('select', { class: 'i' }, Object.entries(UNITS).map(([k, v]) => el('option', { value: k, selected: i.unit === k }, v)));
   const mn = el('input', { class: 'i', inputmode: 'decimal', value: i.min_qty ?? '' }), mx = el('input', { class: 'i', inputmode: 'decimal', value: i.max_qty ?? '' }), uc = el('input', { class: 'i', inputmode: 'decimal', value: i.unit_cost ?? '' });
@@ -504,7 +502,7 @@ function ingDlg(i, after) {
 }
 function batchDlg(i, after) {
   const qy = el('input', { class: 'i', inputmode: 'decimal' }), cost = el('input', { class: 'i', inputmode: 'decimal' }), pr = el('input', { class: 'i', type: 'date' }), ex = el('input', { class: 'i', type: 'date' }), sup = el('input', { class: 'i' });
-  const pay = el('select', { class: 'i' }, el('option', { value: 'cash' }, 'كاش من الدرج'), el('option', { value: 'bank' }, 'تحويل / من خارج الدرج'), el('option', { value: 'none' }, 'آجل / متسجل قبل كده'));
+  const pay = el('select', { class: 'i' }, Object.entries(EXPPAY).map(([k, v]) => el('option', { value: k }, k === 'drawer' ? 'من الخزنة (درج الكاشير)' : v)), el('option', { value: 'none' }, 'آجل / متسجل قبل كده'));
   const ov = modal([el('h3', null, 'استلام ' + i.name), el('div', { class: 'grid' },
     el('div', { class: 'row' }, el('label', { class: 'f' }, 'الكمية (' + UNITS[i.unit] + ')', qy), el('label', { class: 'f' }, 'إجمالي التكلفة (ج.م)', cost)),
     el('div', { class: 'row' }, el('label', { class: 'f' }, 'تاريخ الإنتاج', pr), el('label', { class: 'f' }, 'تاريخ الانتهاء', ex)),
@@ -579,25 +577,89 @@ function prodDlg(p, cost, inv, after) {
     }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))], true);
 }
 
-/* ============================ owner dashboard ============================ */
+/* ============================ dashboard ============================ */
+const PAYC = { cash: CH.olive, instapay: CH.goldD, visa: CH.leaf, wallet: CH.gold };
 VIEWFN.dash = async () => {
-  const d = await rpc('dashboard'); const r = d.report; await refreshMe(); rerenderTop();
-  const box = el('div', { class: 'grid' });
-  box.append(el('div', { class: 'head' }, el('h2', null, 'لوحة المالك · ' + DAYS[new Date(d.biz + 'T12:00').getDay()] + ' ' + d.biz), el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث')),
-    S.mailReady ? null : el('p', { class: 'notice warn' }, 'إيميل التقارير لسه مش متفعّل. روح "الإعدادات" وحط مفتاح Resend عشان توصلك كل التقارير على ' + (S.settings.owner_email || '') + '.'),
-    el('div', { class: 'kpis' }, kpi('مبيعات اليوم', fmt(r.gross), true), kpi('عدد الطلبات', r.n), kpi('متوسط الفاتورة', fmt(r.avg)), kpi('مجمل الربح', fmt(r.gp)),
-      kpi('صافي الربح التقديري', fmt(r.np), true), kpi('خصومات', fmt(r.disc)), kpi('ملغاة', r.void_n + ' · ' + fmt(r.void_amt)), kpi('مسحوبات', fmt(r.wd))),
+  const d = await rpc('dashboard'); const r = d.report, m = d.month || r; await refreshMe(); rerenderTop();
+  const trend = d.trend || []; const yest = trend.length > 1 ? +trend[trend.length - 2].amt : 0;
+  const hours = Array.from({ length: 18 }, (_, k) => (k + 8) % 24); const bh = Object.fromEntries((r.by_hour || []).map(x => [x.h, +x.amt]));
+  const pct = (a, b) => b ? num(a / b * 100, 1) + '%' : '—';
+  return el('div', { class: 'grid' },
+    el('div', { class: 'head' }, el('div', null, el('h2', { style: 'margin:0' }, 'الداشبورد'), el('div', { class: 'small muted' }, DAYS[new Date(d.biz + 'T12:00').getDay()] + ' ' + d.biz + ' · يوم العمل الحالي')),
+      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn g sm', onclick: excelDlg }, xlIcon(), ' تصدير Excel'))),
+    S.mailReady ? null : el('p', { class: 'notice warn' }, 'إيميل التقارير لسه مش متفعّل.' + (S.me.is_admin ? ' روح "الإعدادات" وحط مفتاح Resend.' : ' كلّم عمر يفعّله من الإعدادات.')),
+    el('div', { class: 'kpis' }, kpiX('مبيعات اليوم', r.gross, { dark: true, prev: yest, vs: 'عن امبارح' }), kpiX('عدد الطلبات', r.n, { fmt: n => num(n, 0) }), kpiX('متوسط الفاتورة', r.avg),
+      kpiX('مجمل الربح', r.gp, { sub: 'هامش ' + pct(r.gp, r.net) }), kpiX('صافي الربح التقديري', r.np, { dark: true, sub: 'هامش ' + pct(r.np, r.net) }),
+      kpiX('مصروفات اليوم', r.exp_all || 0, { tone: 'warn' }), kpiX('خصومات', r.disc), kpiX('ملغاة', r.void_amt, { sub: r.void_n + ' فاتورة', tone: r.void_n ? 'bad' : '' })),
+    el('div', { class: 'g2' },
+      chartCard('المبيعات آخر 14 يوم', columns(trend.map((x, k) => ({ k: x.biz.slice(8) + '/' + x.biz.slice(5, 7), v: +x.amt, hi: k === trend.length - 1 })), { label: 'المبيعات آخر 14 يوم' })),
+      chartCard('طرق الدفع النهارده', donut(Object.entries(PAY).map(([k, v]) => ({ k: v, v: +r.pay[k].amt, c: PAYC[k] })), { empty: 'مفيش مبيعات لسه النهارده' }))),
+    el('div', { class: 'g2' },
+      chartCard('المبيعات بالساعة', (r.by_hour || []).length ? columns(hours.map(h => ({ k: (h % 12 || 12) + (h < 12 ? 'ص' : 'م'), v: bh[h] || 0 })), { h: 170, color: CH.goldD, label: 'المبيعات بالساعة' }) : el('div', { class: 'ch-empty' }, 'مفيش مبيعات لسه النهارده')),
+      chartCard('الأكثر مبيعًا النهارده', barsH(r.items.slice(0, 7).map(i => ({ k: i.name, v: i.amt, s: '× ' + i.q })), { empty: 'مفيش مبيعات لسه النهارده' }))),
+    el('div', { class: 'card ch' }, el('div', { class: 'chh' }, el('h3', null, 'الشهر لحد النهارده'), el('span', { class: 'small muted' }, m.from + ' ← ' + m.to)),
+      el('div', { class: 'kpis' }, kpiX('مبيعات الشهر', m.gross, { dark: true }), kpiX('الطلبات', m.n, { fmt: n => num(n, 0) }), kpiX('تكلفة الخامات', m.cost, { sub: 'Food cost ' + pct(m.cost, m.net) }),
+        kpiX('المصروفات', m.exp_all || 0), kpiX('صافي الربح', m.np, { dark: true, sub: 'هامش ' + pct(m.np, m.net) }))),
     el('div', { class: 'g2' },
       el('div', { class: 'card' }, el('h3', null, 'الشيفت الحالي'), d.live ? el('div', null,
         el('p', null, SH[d.live.shift.type], ' · فتحه ', el('b', null, d.live.opened_by), ' ', tm(d.live.shift.opened_at)),
-        el('div', { class: 'kpis' }, kpi('مبيعات الشيفت', fmt(d.live.report.gross)), kpi('المتوقع في الدرج', fmt(d.live.expected))),
+        el('div', { class: 'kpis' }, kpiX('مبيعات الشيفت', d.live.report.gross), kpiX('المتوقع في الدرج', d.live.expected, { dark: true })),
         el('p', { class: 'small muted' }, 'الموجودين: ' + d.live.people.map(p => p.name).join('، '))) : el('p', { class: 'muted' }, 'مفيش شيفت مفتوح دلوقتي')),
-      el('div', { class: 'card' }, el('h3', null, 'طرق الدفع'), table(['الطريقة', 'عدد', 'المبلغ'], Object.entries(PAY).map(([k, v]) => el('tr', null, el('td', null, v), el('td', null, r.pay[k].n), el('td', { class: 'b' }, fmt(r.pay[k].amt)))))),
-      el('div', { class: 'card' }, el('h3', null, 'تنبيهات المخزون'), table(['الخامة', 'الرصيد', 'أقرب انتهاء'], d.alerts.map(a => el('tr', null, el('td', { class: 'b' }, a.name), el('td', { class: a.stock <= a.min ? 'red b' : '' }, num(a.stock) + ' ' + UNITS[a.unit]), el('td', null, a.exp || '—'))))),
+      el('div', { class: 'card' }, el('h3', null, 'تنبيهات المخزون'), d.alerts.length ? stockBars(d.alerts.map(a => ({ name: a.name, unit: a.unit, stock: +a.stock, min_qty: +a.min, max_qty: +a.max || 0 }))) : el('div', { class: 'ch-empty' }, 'المخزون تمام ✓')),
       el('div', { class: 'card' }, el('h3', null, 'أحداث تحتاج انتباهك'), table(['الوقت', 'الحدث', 'مين', 'التفاصيل'], d.recent.map(a => el('tr', null, el('td', { class: 'small' }, dt(a.at)), el('td', { class: 'b' }, ACT[a.action] || a.action), el('td', null, a.who), el('td', { class: 'small' }, auditText(a.action, a.details)))))),
-      el('div', { class: 'card' }, el('h3', null, 'الأكثر مبيعًا اليوم'), table(['الصنف', 'الكمية', 'المبيعات'], r.items.slice(0, 8).map(i => el('tr', null, el('td', null, i.name), el('td', null, i.q), el('td', { class: 'b' }, fmt(i.amt)))))),
-      el('div', { class: 'card' }, el('h3', null, 'آخر الإيميلات'), table(['الوقت', 'الموضوع', 'الحالة'], d.mail.map(m => el('tr', null, el('td', { class: 'small' }, dt(m.at)), el('td', { class: 'small' }, m.subject), el('td', { class: 'small ' + (m.status === 'queued' ? 'green' : 'red') }, m.status === 'queued' ? 'اتبعت' : m.status)))))));
-  return box;
+      el('div', { class: 'card' }, el('h3', null, 'آخر الإيميلات'), table(['الوقت', 'الموضوع', 'الحالة'], d.mail.map(x => el('tr', null, el('td', { class: 'small' }, dt(x.at)), el('td', { class: 'small' }, x.subject), el('td', { class: 'small ' + (x.status === 'queued' ? 'green' : 'red') }, x.status === 'queued' ? 'اتبعت' : x.status)))))));
+};
+
+/* ============================ closing ============================ */
+VIEWFN.closing = async () => {
+  const box = el('div', { class: 'grid' }); const st = S.closing || (S.closing = { kind: 'day', ref: S.biz });
+  const KN = { day: 'يومي', week: 'أسبوعي', month: 'شهري' };
+  const shift = n => { const [y, mo] = st.ref.split('-').map(Number);
+    st.ref = st.kind === 'day' ? addDays(st.ref, n) : st.kind === 'week' ? addDays(st.ref, 7 * n) : ymd(new Date(y, mo - 1 + n, 1)); if (st.ref > S.biz) st.ref = S.biz; load(); };
+  const load = async () => {
+    box.replaceChildren(el('div', { class: 'empty' }, 'جارِ الحساب...'));
+    const [c, h] = await Promise.all([rpc('closing', { p_kind: st.kind, p_ref: st.ref }), rpc('closing_history', { p_kind: st.kind })]);
+    const r = c.report, p = c.prev; const pct = (a, b) => b ? num(a / b * 100, 1) + '%' : '—';
+    const title = st.kind === 'day' ? DAYS[new Date(c.from + 'T12:00').getDay()] + ' ' + c.from : st.kind === 'week' ? 'أسبوع ' + c.from + ' ← ' + c.to : c.from.slice(0, 7);
+    const STAT = { closed: ['on', 'متقفل ✓'], running: ['w', 'الفترة لسه شغالة'], pending: ['off', c.open_days + ' يوم مستني تقفيل'] }[c.status];
+    const vsl = { day: 'عن اليوم اللي قبله', week: 'عن الأسبوع اللي فات', month: 'عن الشهر اللي فات' }[st.kind];
+    const lines = [['إجمالي المبيعات', r.gross], ['(−) ضريبة القيمة المضافة ' + r.vat_rate + '%', r.vat], ['صافي المبيعات', r.net, 1], ['(−) تكلفة البضاعة المباعة', r.cost], ['مجمل الربح', r.gp, 1],
+      ...Object.entries(r.exp).map(([k, v]) => ['(−) ' + k, v]), ['(−) هالك وعجز جرد', r.shrink], ['ربح التشغيل', r.op, 1], ['(−) ضريبة الدخل التقديرية ' + r.inc_tax_rate + '%', r.inc_tax], ['صافي الربح بعد الضرائب', r.np, 2]];
+    box.replaceChildren(
+      el('div', { class: 'head' }, el('div', null, el('h2', { style: 'margin:0' }, 'تقفيل الحسابات'), el('div', { class: 'small muted' }, 'بيتحسب أوتوماتيك من الفواتير والمصروفات والمخزون. اليوم بيتقفل 1:30 بالليل، والأسبوع (سبت ← جمعة) والشهر بيتبعتوا على الإيميل مع آخر يوم.')),
+        el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(c.from, c.to, 'تقفيل ' + KN[st.kind]); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير الفترة Excel')),
+      el('div', { class: 'clbar card' },
+        el('div', { class: 'seg' }, Object.entries(KN).map(([k, v]) => el('button', { 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; st.ref = S.biz; load(); } }, v))),
+        el('div', { class: 'nav2' }, el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي قبل', onclick: () => shift(-1) }, '→'),
+          el('div', { class: 'per' }, el('b', null, title), el('span', { class: 'pill ' + STAT[0] }, STAT[1])),
+          el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي بعد', disabled: c.to >= S.biz, onclick: () => shift(1) }, '←'),
+          el('input', { class: 'i', type: 'date', value: st.ref, max: S.biz, onchange: e => { if (e.target.value) { st.ref = e.target.value; load(); } } }))),
+      el('div', { class: 'kpis' }, kpiX('إجمالي المبيعات', r.gross, { dark: true, prev: p.gross, vs: vsl }), kpiX('عدد الطلبات', r.n, { fmt: n => num(n, 0), prev: p.n, vs: vsl }),
+        kpiX('متوسط الفاتورة', r.avg, { prev: p.avg, vs: vsl }), kpiX('تكلفة الخامات', r.cost, { prev: p.cost, inverse: true, vs: vsl, sub: 'Food cost ' + pct(r.cost, r.net) }),
+        kpiX('المصروفات التشغيلية', r.exp_total, { prev: p.exp_total, inverse: true, vs: vsl }), kpiX('صافي الربح', r.np, { dark: true, prev: p.np, vs: vsl, sub: 'هامش ' + pct(r.np, r.net) })),
+      el('div', { class: 'g2' },
+        el('div', { class: 'card ch' }, el('div', { class: 'chh' }, el('h3', null, 'قائمة الدخل · ' + title)),
+          el('table', { class: 't stmt' }, el('tbody', null, lines.map(l => el('tr', { class: l[2] === 2 ? 'net' : l[2] ? 'sub' : '' }, el('td', null, l[0]), el('td', { class: 'num' }, fmt(l[1]))))))),
+        el('div', { class: 'grid' },
+          st.kind === 'day'
+            ? chartCard('الصباحي والمسائي', r.shifts.length ? barsH(r.shifts.map(s => ({ k: SHS[s.type], v: s.gross, s: s.variance == null ? (s.status === 'open' ? 'مفتوح' : 'تلقائي') : +s.variance < 0 ? 'عجز ' + num(-s.variance) : +s.variance > 0 ? 'زيادة ' + num(s.variance) : 'الدرج مظبوط', c: s.type === 'm' ? CH.goldD : CH.olive }))) : el('div', { class: 'ch-empty' }, 'مفيش شيفتات في اليوم ده'))
+            : chartCard('المبيعات يوم بيوم', columns(c.days.map(x => ({ k: st.kind === 'week' ? DAYS[new Date(x.biz + 'T12:00').getDay()].replace('ال', '') : x.biz.slice(8), v: +x.gross })), { h: 180, label: 'المبيعات يوم بيوم' })),
+          chartCard('طرق الدفع', donut(Object.entries(PAY).map(([k, v]) => ({ k: v, v: +r.pay[k].amt, c: PAYC[k] })))),
+          chartCard('المصروفات حسب طريقة الدفع', donut(Object.entries(EXPPAY).map(([k, v], i) => ({ k: v, v: +(r.exp_pay || {})[k] || 0, c: [CH.olive, CH.goldD, CH.red, CH.leaf][i] })), { empty: 'مفيش مصروفات في الفترة دي' })))),
+      st.kind !== 'day' ? el('div', { class: 'card' }, el('h3', null, 'أيام الفترة'), table(['اليوم', 'الطلبات', 'المبيعات', 'المصروفات', 'الحالة'], c.days.map(x => el('tr', null,
+        el('td', { class: 'b' }, DAYS[new Date(x.biz + 'T12:00').getDay()] + ' ' + x.biz), el('td', null, x.n), el('td', { class: 'b' }, fmt(x.gross)), el('td', null, fmt(x.exp)),
+        el('td', null, x.closed ? el('span', { class: 'pill on' }, x.auto ? 'متقفل تلقائي' : 'متقفل') : x.biz === S.biz ? el('span', { class: 'pill w' }, 'شغال') : +x.gross || x.n ? el('span', { class: 'pill off' }, 'مش متقفل') : el('span', { class: 'pill n' }, 'مفيش حركة'))))))
+        : el('div', { class: 'card' }, el('h3', null, 'الشيفتات'), table(['الشيفت', 'الموجودين', 'المبيعات', 'المتوقع', 'المعدود', 'الدرج'], r.shifts.map(s => el('tr', null, el('td', { class: 'b' }, SHS[s.type]), el('td', { class: 'small' }, s.people.join('، ')),
+          el('td', { class: 'b' }, fmt(s.gross)), el('td', null, s.expected == null ? '—' : fmt(s.expected)), el('td', null, s.counted == null ? '—' : fmt(s.counted)),
+          el('td', { class: +s.variance < 0 ? 'red b' : 'green' }, s.variance == null ? (s.status === 'open' ? 'مفتوح' : 'تلقائي') : +s.variance < 0 ? 'عجز ' + fmt(-s.variance) : +s.variance > 0 ? 'زيادة ' + fmt(s.variance) : 'مظبوط ✓'))))),
+      el('div', { class: 'card ch' }, el('div', { class: 'chh' }, el('h3', null, 'سجل التقفيلات (' + KN[st.kind] + ')')),
+        columns(h.slice().reverse().map(x => ({ k: st.kind === 'month' ? x.from.slice(5, 7) + '/' + x.from.slice(2, 4) : x.from.slice(8) + '/' + x.from.slice(5, 7), v: +x.gross, hi: x.from === c.from })), { h: 160, label: 'سجل التقفيلات' }),
+        table(['الفترة', 'الطلبات', 'المبيعات', 'تكلفة الخامات', 'المصروفات', 'صافي الربح', 'الهامش', 'الحالة'], h.map(x => el('tr', { class: x.from === c.from ? 'sel' : '', style: 'cursor:pointer', onclick: () => { st.ref = x.from; load(); } },
+          el('td', { class: 'b' }, st.kind === 'day' ? DAYS[new Date(x.from + 'T12:00').getDay()] + ' ' + x.from : st.kind === 'month' ? x.from.slice(0, 7) : x.from + ' ← ' + x.to),
+          el('td', null, x.n), el('td', { class: 'b' }, fmt(x.gross)), el('td', null, fmt(x.cost)), el('td', null, fmt(x.exp)), el('td', { class: +x.np < 0 ? 'red b' : 'b' }, fmt(x.np)), el('td', null, pct(x.np, x.net)),
+          el('td', null, x.closed ? el('span', { class: 'pill on' }, 'متقفل') : x.to >= S.biz ? el('span', { class: 'pill w' }, 'شغال') : +x.n ? el('span', { class: 'pill off' }, 'ناقص تقفيل') : el('span', { class: 'pill n' }, '—')))))));
+  };
+  await load(); return box;
 };
 function auditText(a, d) {
   d = d || {};
@@ -634,8 +696,7 @@ VIEWFN.reports = async () => {
       el('button', { class: 'btn o sm', onclick: () => preset(S.biz, S.biz) }, 'النهارده'), el('button', { class: 'btn o sm', onclick: () => preset(addDays(S.biz, -6), S.biz) }, 'آخر 7 أيام'),
       el('button', { class: 'btn o sm', onclick: () => preset(m0, S.biz) }, 'الشهر ده'),
       el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => { await rpc('report_email', { p_from: f.value, p_to: t.value }); toast('اتبعت على الإيميل'); }) }, 'ابعته على الإيميل'),
-      el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, () => exportOrders(f.value, t.value)) }, 'تصدير الفواتير CSV'),
-      el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, backupAll) }, 'نسخة احتياطية كاملة'))), out);
+      el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(f.value, t.value, 'تقرير'); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير Excel'))), out);
   run(); return box;
 };
 function reportView(r) {
@@ -643,13 +704,13 @@ function reportView(r) {
   const lines = [['إجمالي المبيعات', r.gross], ['(−) ضريبة القيمة المضافة ' + r.vat_rate + '%', r.vat], ['= صافي المبيعات', r.net, 1], ['(−) تكلفة البضاعة المباعة', r.cost], ['= مجمل الربح', r.gp, 1],
     ...Object.entries(r.exp).map(([k, v]) => ['(−) ' + k, v]), ['(−) هالك وعجز جرد', r.shrink], ['= ربح التشغيل', r.op, 1], ['(−) ضريبة الدخل التقديرية ' + r.inc_tax_rate + '%', r.inc_tax], ['= صافي الربح بعد الضرائب', r.np, 1]];
   const pct = (a, b) => b ? num(a / b * 100, 1) + '%' : '—';
-  const csvRows = [['البند', 'القيمة'], ...lines.map(l => [l[0], l[1]]), [], ['طريقة الدفع', 'عدد', 'مبلغ'], ...Object.entries(PAY).map(([k, v]) => [v, r.pay[k].n, r.pay[k].amt]), [],
-    ['الصنف', 'الكمية', 'المبيعات', 'التكلفة'], ...r.items.map(i => [i.name, i.q, i.amt, i.cost]), [], ['الموظف', 'طلبات', 'مبيعات', 'خصومات', 'إلغاء', 'سحب', 'مصروف'], ...r.staff.map(s => [s.name, s.n, s.sales, s.disc, s.voids, s.wd, s.exp])];
   return el('div', { class: 'grid' },
-    el('div', { class: 'kpis' }, kpi('المبيعات', fmt(r.gross), true), kpi('الطلبات', r.n), kpi('متوسط الفاتورة', fmt(r.avg)), kpi('هامش مجمل الربح', pct(r.gp, r.net)),
-      kpi('صافي الربح', fmt(r.np), true), kpi('هامش صافي الربح', pct(r.np, r.net)), kpi('نسبة التكلفة (Food cost)', pct(r.cost, r.net)), kpi('مشتريات خامات', fmt(r.purchases))),
+    el('div', { class: 'kpis' }, kpiX('المبيعات', r.gross, { dark: true }), kpiX('الطلبات', r.n, { fmt: n => num(n, 0) }), kpiX('متوسط الفاتورة', r.avg), kpiX('مجمل الربح', r.gp, { sub: 'هامش ' + pct(r.gp, r.net) }),
+      kpiX('صافي الربح', r.np, { dark: true, sub: 'هامش ' + pct(r.np, r.net) }), kpiX('تكلفة الخامات', r.cost, { sub: 'Food cost ' + pct(r.cost, r.net) }), kpiX('المصروفات', r.exp_all || 0), kpiX('مشتريات خامات', r.purchases)),
+    el('div', { class: 'g2' }, chartCard('المبيعات يوم بيوم', r.by_day.length ? columns(r.by_day.map(d => ({ k: d.biz.slice(8) + '/' + d.biz.slice(5, 7), v: +d.amt })), { label: 'المبيعات يوم بيوم' }) : el('div', { class: 'ch-empty' }, 'مفيش مبيعات في الفترة دي')),
+      chartCard('الأصناف الأكثر مبيعًا', barsH(r.items.slice(0, 8).map(i => ({ k: i.name, v: i.amt, s: '× ' + i.q })), { empty: 'مفيش مبيعات في الفترة دي' }))),
     el('div', { class: 'g2' },
-      el('div', { class: 'card' }, el('div', { class: 'head' }, el('h3', { style: 'margin:0' }, 'قائمة الدخل'), el('button', { class: 'btn o sm', onclick: () => download('katf-report-' + r.from + '_' + r.to + '.csv', csv(csvRows)) }, 'تصدير CSV')),
+      el('div', { class: 'card' }, el('h3', null, 'قائمة الدخل'),
         el('table', { class: 't' }, el('tbody', null, lines.map(l => row(l[0], l[1], l[2]))))),
       el('div', { class: 'card' }, el('h3', null, 'الخزنة وطرق الدفع'), table(['البند', 'القيمة'], [
         ...Object.entries(PAY).map(([k, v]) => el('tr', null, el('td', null, v + ' (' + r.pay[k].n + ')'), el('td', { class: 'b' }, fmt(r.pay[k].amt)))),
@@ -668,21 +729,6 @@ async function fetchAll(table, cols, filter) {
     const rows = await q(qq); out.push(...rows); if (rows.length < 1000) break;
   } return out;
 }
-async function exportOrders(a, b) {
-  const [orders, items, staff] = await Promise.all([fetchAll('orders', '*', x => x.gte('biz', a).lte('biz', b).order('created_at')), fetchAll('order_items', 'order_id,name,qty,price,note'), q(sb.from('staff').select('id,name'))]);
-  const nm = Object.fromEntries(staff.map(s => [s.id, s.name])); const ids = new Set(orders.map(o => o.id)); const byO = {};
-  items.filter(i => ids.has(i.order_id)).forEach(i => (byO[i.order_id] = byO[i.order_id] || []).push(i.name + ' ×' + i.qty));
-  download('katf-orders-' + a + '_' + b + '.csv', csv([['الرقم', 'يوم العمل', 'الوقت', 'الكاشير', 'الأصناف', 'المجموع', 'الخصم', 'الضريبة', 'الإجمالي', 'الدفع', 'الحالة', 'سبب الإلغاء'],
-    ...orders.map(o => [o.no, o.biz, dt(o.created_at), nm[o.created_by], (byO[o.id] || []).join(' + '), o.sub, o.disc, o.vat, o.total, PAY[o.method], o.status === 'paid' ? 'مدفوعة' : 'ملغاة', o.void_reason || ''])]));
-}
-async function backupAll() {
-  const tables = ['settings', 'staff', 'products', 'ingredients', 'recipe_items', 'batches', 'shifts', 'shift_staff', 'orders', 'order_items', 'order_costs', 'stock_moves', 'cash_moves', 'days', 'audit_log', 'mail_log'];
-  const data = { app: 'KATF POS', exported_at: new Date().toISOString(), tables: {} };
-  for (const t of tables) data.tables[t] = await fetchAll(t);
-  download('katf-backup-' + ymd(new Date()) + '.json', JSON.stringify(data), 'application/json');
-  toast('اتحملت النسخة الاحتياطية. احتفظ بيها على درايف أو فلاشة');
-}
-
 /* ============================ staff ============================ */
 VIEWFN.staff = async () => {
   const rows = await q(sb.from('staff').select('*').order('created_at'));
@@ -722,7 +768,7 @@ VIEWFN.audit = async () => {
 
 /* ============================ settings ============================ */
 VIEWFN.settings = async () => {
-  await refreshMe(); const c = S.settings;
+  await refreshMe(); if (!S.me.is_admin) { S.view = defaultView(); return el('p', { class: 'notice bad' }, 'الإعدادات لعمر بس.'); } const c = S.settings;
   const inp = (k, extra) => el('input', Object.assign({ class: 'i', value: c[k] ?? '' }, extra || {}));
   const chk = k => el('input', { type: 'checkbox', checked: !!c[k] });
   const F = { owner_email: inp('owner_email', { dir: 'ltr', type: 'email' }), mail_sale: chk('mail_sale'), mail_cash: chk('mail_cash'), mail_shift: chk('mail_shift'),
