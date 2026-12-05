@@ -277,3 +277,4 @@ table.t tr.sel td{background:#FBF5E8}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @media (max-width:560px){.glass{padding:32px 22px 24px;border-radius:20px}.glass .wm .ar{font-size:54px}.lfoot{padding:0 18px 18px}.lfoot .yr{display:none}.ltop{padding-top:22px}}
 @media (prefers-reduced-motion:reduce){.lbg .ph{transition:opacity .01s;transform:none}}
+.rhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 8px;padding-top:12px;border-top:1px solid var(--line)}

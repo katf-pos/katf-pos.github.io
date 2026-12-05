@@ -61,7 +61,7 @@ function countUp(node, to, f) {
 }
 // كارت رقم احترافي: مع مقارنة اختيارية بالفترة اللي فاتت
 function kpiX(label, value, o) {
-  o = o || {}; const v = el('div', { class: 'v' }); countUp(v, value, o.fmt || fmt);
+  o = o || {}; const v = el('div', { class: 'v' }); if (o.still) v.textContent = (o.fmt || fmt)(value); else countUp(v, value, o.fmt || fmt);
   let delta = null;
   if (o.prev != null) {
     const p = +o.prev || 0, c = +value || 0; const ch = p ? (c - p) / Math.abs(p) * 100 : (c ? 100 : 0);
@@ -83,9 +83,21 @@ async function xlLib() {
   if (!_xlLib) _xlLib = loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
   await _xlLib; return window.ExcelJS;
 }
+// لوجو كتف للإكسل: بيترسم بخط الهوية (أرف رقعة + سينزل) بالدهبي على خلفية شفافة عشان يركب على الشريط الزيتوني
 async function xlLogo(wb) {
-  if (!_logo) { try { const r = await fetch('assets/katf-logo.jpg'); _logo = await r.arrayBuffer(); } catch (e) { _logo = null; } }
-  return _logo ? wb.addImage({ buffer: _logo, extension: 'jpeg' }) : null;
+  if (!_logo) {
+    try { await Promise.all(['700 150px "Aref Ruqaa"', '500 40px Cinzel', '500 20px Montserrat'].map(f => document.fonts.load(f))); } catch (e) { }
+    const W = 520, H = 330, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+    const gold = x.createLinearGradient(0, 20, 0, 230); gold.addColorStop(0, '#EAD9B3'); gold.addColorStop(1, '#C9AF7E');
+    x.fillStyle = gold; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.direction = 'rtl';
+    x.font = '700 190px "Aref Ruqaa", serif'; x.fillText('كتف', W / 2, 200);
+    x.direction = 'ltr'; x.fillStyle = '#D6C29A';
+    x.font = '500 44px Cinzel, serif'; if ('letterSpacing' in x) x.letterSpacing = '20px'; x.fillText('KATF', W / 2 + 10, 262);
+    if ('letterSpacing' in x) x.letterSpacing = '12px'; x.font = '500 20px Montserrat, sans-serif'; x.fillStyle = '#B89B6A'; x.fillText('CAFÉ', W / 2 + 6, 312);
+    x.fillRect(W / 2 - 150, 304, 80, 2); x.fillRect(W / 2 + 70, 304, 80, 2);
+    _logo = cv.toDataURL('image/png');
+  }
+  return wb.addImage({ base64: _logo, extension: 'png' });
 }
 const thin = c => ({ style: 'thin', color: { argb: c || XL.line } });
 const box = c => ({ top: thin(c), bottom: thin(c), left: thin(c), right: thin(c) });
@@ -97,15 +109,19 @@ function xlSheet(wb, name, title, sub, cols, logoId) {
       margins: { left: .4, right: .4, top: .5, bottom: .6, header: .2, footer: .25 } },
     headerFooter: { oddFooter: '&L&8&"Arial"صفحة &P من &N&R&8&"Arial"كتف · KATF Specialty Café' } });
   ws.properties.defaultRowHeight = 20;
+  cols = cols.slice(); cols[cols.length - 1] = Math.max(cols[cols.length - 1], 20);
   ws.columns = cols.map(w => ({ width: w }));
   const last = cols.length;
-  for (let r = 1; r <= 4; r++) { ws.getRow(r).height = r === 1 ? 8 : r === 2 ? 30 : r === 3 ? 22 : 10; for (let c = 1; c <= last; c++) ws.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: XL.olive } }; }
+  for (let r = 1; r <= 4; r++) { ws.getRow(r).height = r === 1 ? 10 : r === 2 ? 36 : r === 3 ? 28 : 12; for (let c = 1; c <= last; c++) ws.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: XL.olive } }; }
   ws.mergeCells(2, 1, 2, last - 1); ws.mergeCells(3, 1, 3, last - 1);
   const t = ws.getCell(2, 1); t.value = title; t.font = { name: XFONT, size: 17, bold: true, color: { argb: XL.white } }; t.alignment = { vertical: 'middle', horizontal: 'right', indent: 1 };
   const s = ws.getCell(3, 1); s.value = sub; s.font = { name: XFONT, size: 10, color: { argb: XL.gold } }; s.alignment = { vertical: 'top', horizontal: 'right', indent: 1 };
   for (let c = 1; c <= last; c++) ws.getCell(5, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: XL.gold } };
   ws.getRow(5).height = 3;
-  if (logoId != null) ws.addImage(logoId, { tl: { col: last - 1 + 0.25, row: 0.2 }, ext: { width: 62, height: 62 }, editAs: 'oneCell' });
+  if (logoId != null) {
+    const cw = (cols[last - 1] || 14) * 7.2, w = 132, h = 84;
+    ws.addImage(logoId, { tl: { col: last - 1 + Math.max(0, (cw - w) / 2 / cw), row: 1.06 }, ext: { width: w, height: h }, editAs: 'oneCell' });
+  }
   ws._r = 7; return ws;
 }
 function xlSection(ws, text, span) {

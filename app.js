@@ -158,7 +158,7 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 /* ============================ shell ============================ */
 const VIEWS = [
   ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['shift', 'الشيفت', 'manager'], ['cash', 'الخزنة والمصروفات', 'manager'],
-  ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'], ['reports', 'التقارير', 'owner'],
+  ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
   ['staff', 'الموظفين', 'owner'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
 const canView = v => v[2] === 'admin' ? !!(S.me && S.me.is_admin) : can(v[2]);
 const defaultView = () => S.me.role === 'owner' ? 'dash' : 'pos';
@@ -226,7 +226,8 @@ VIEWFN.pos = async () => {
     const sh = S.shift; const prodsEl = el('div', { class: 'prods' });
     left.replaceChildren(
       !sh ? el('div', { class: 'notice bad', style: 'margin-bottom:12px' }, 'مفيش شيفت مفتوح. ', can('manager') ? el('button', { class: 'btn sm', onclick: () => openShiftDlg() }, 'افتح شيفت') : 'اطلب من المدير يفتح الشيفت') : null,
-      el('div', { class: 'row', style: 'margin-bottom:10px' }, el('input', { class: 'i', style: 'flex:1', placeholder: 'ابحث عن صنف...', value: S.q, oninput: e => { S.q = e.target.value; drawList(); } })),
+      el('div', { class: 'row', style: 'margin-bottom:10px' }, el('input', { class: 'i', style: 'flex:1', placeholder: 'ابحث عن صنف...', value: S.q, oninput: e => { S.q = e.target.value; drawList(); } }),
+        can('manager') ? el('button', { class: 'btn o', onclick: async e => window.act(e.currentTarget, async () => { const [costs, inv] = await Promise.all([rpc('menu_costs'), rpc('inventory')]); prodDlg(null, null, inv || [], async () => { await loadProducts(); draw(); }); }) }, '+ صنف جديد بالريسبي') : null),
       el('div', { class: 'cats' }, el('button', { 'aria-pressed': String(!S.cat), onclick: () => { S.cat = ''; draw(); } }, 'الكل'),
         cats.map(c => el('button', { 'aria-pressed': String(S.cat === c), onclick: () => { S.cat = c; draw(); } }, c))),
       prodsEl);
@@ -560,28 +561,54 @@ VIEWFN.menu = async () => {
   await load(); return box;
 };
 function prodDlg(p, cost, inv, after) {
-  p = p || { active: true }; const recipe = ((cost && cost.recipe) || []).map(r => ({ ing: r.ing, qty: r.qty }));
-  const n = el('input', { class: 'i', value: p.name || '' }), c = el('input', { class: 'i', value: p.cat || '', list: 'katfcats' }), pr = el('input', { class: 'i', inputmode: 'decimal', value: p.price ?? '' });
+  p = p || { active: true }; inv = inv.slice(); const recipe = ((cost && cost.recipe) || []).map(r => ({ ing: r.ing, qty: r.qty }));
+  const n = el('input', { class: 'i', value: p.name || '', placeholder: 'مثلاً: لاتيه' }), c = el('input', { class: 'i', value: p.cat || '', list: 'katfcats', placeholder: 'مثلاً: قهوة ساخنة' }), pr = el('input', { class: 'i', inputmode: 'decimal', value: p.price ?? '' });
   const ac = el('input', { type: 'checkbox', checked: p.active !== false });
   const cats = el('datalist', { id: 'katfcats' }, [...new Set(S.products.map(x => x.cat))].map(x => el('option', { value: x })));
-  const rbox = el('div'); const im = Object.fromEntries(inv.map(i => [i.id, i]));
-  const drawR = () => {
-    const total = recipe.reduce((s, r) => s + (im[r.ing] ? im[r.ing].unit_cost * r.qty : 0), 0);
-    rbox.replaceChildren(table(['الخامة', 'الكمية', 'التكلفة', ''], recipe.map((r, k) => el('tr', null,
-      el('td', null, el('select', { class: 'i', onchange: e => { r.ing = e.target.value; drawR(); } }, el('option', { value: '' }, 'اختار...'), inv.map(i => el('option', { value: i.id, selected: r.ing === i.id }, i.name + ' (' + UNITS[i.unit] + ')')))),
-      el('td', null, el('input', { class: 'i', style: 'width:100px', inputmode: 'decimal', value: r.qty, onchange: e => { r.qty = +e.target.value || 0; drawR(); } })),
-      el('td', null, im[r.ing] ? fmt(im[r.ing].unit_cost * r.qty) : '—'), el('td', null, el('button', { class: 'btn o sm', onclick: () => { recipe.splice(k, 1); drawR(); } }, 'حذف')))),
-      el('tr', { class: 'tot' }, el('td', null, 'تكلفة الصنف'), el('td'), el('td', null, fmt(total)), el('td'))),
-      el('button', { class: 'btn o sm', style: 'margin-top:8px', disabled: !inv.length, onclick: () => { recipe.push({ ing: '', qty: 0 }); drawR(); } }, '+ خامة'),
-      inv.length ? null : el('p', { class: 'small muted' }, 'ضيف الخامات الأول من شاشة المخزون.'));
+  const rbox = el('div'), sumBox = el('div', { class: 'kpis', style: 'margin-top:12px' });
+  const im = () => Object.fromEntries(inv.map(i => [i.id, i]));
+  const vr = +S.settings.vat || 0, incl = S.settings.vat_incl !== false;
+  const drawSum = () => {
+    const M = im(); const total = recipe.reduce((s, r) => s + (M[r.ing] ? M[r.ing].unit_cost * r.qty : 0), 0);
+    const price = +pr.value || 0, net = incl ? price / (1 + vr / 100) : price, m = net > 0 ? (net - total) / net * 100 : 0;
+    sumBox.replaceChildren(kpiX('تكلفة الكوباية', total, { still: true }), kpiX('السعر بدون ضريبة', net, { still: true }), kpiX('هامش الربح', m, { still: true, fmt: v => num(v, 1) + '%', tone: recipe.length && m < 60 ? 'bad' : '', dark: true, sub: recipe.length ? (m < 60 ? 'أقل من 60% · راجع السعر أو الكميات' : 'هامش كويس') : 'ضيف خامات الريسبي' }));
   };
+  pr.addEventListener('input', drawSum);
+  const newIng = r => {
+    const nn = el('input', { class: 'i', placeholder: 'اسم الخامة' }), uu = el('select', { class: 'i' }, Object.entries(UNITS).map(([k, v]) => el('option', { value: k }, v)));
+    const pk = el('input', { class: 'i', inputmode: 'decimal', placeholder: 'مثلاً 1000' }), pp = el('input', { class: 'i', inputmode: 'decimal', placeholder: 'مثلاً 850' });
+    const ov = modal([el('h3', null, 'خامة جديدة'), el('p', { class: 'small muted' }, 'اكتب سعر العبوة وحجمها، والسيستم يحسب تكلفة الجرام أو المل لوحده. الخامة هتتضاف للمخزون برصيد صفر، وتزوّد رصيدها من "المخزون ← استلام".'),
+      el('div', { class: 'grid' }, el('label', { class: 'f' }, 'الاسم', nn), el('label', { class: 'f' }, 'الوحدة', uu),
+        el('div', { class: 'row' }, el('label', { class: 'f' }, 'حجم العبوة (بالوحدة)', pk), el('label', { class: 'f' }, 'سعر العبوة (ج.م)', pp))),
+      el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
+        if (!nn.value.trim()) throw new Error('اكتب اسم الخامة');
+        const uc = +pk.value > 0 ? Math.round((+pp.value || 0) / +pk.value * 1e6) / 1e6 : 0;
+        const id = await rpc('ing_save', { p: { id: null, name: nn.value.trim(), unit: uu.value, min_qty: 0, max_qty: 0, unit_cost: uc } });
+        inv.push({ id, name: nn.value.trim(), unit: uu.value, unit_cost: uc, stock: 0 }); r.ing = id; ov.remove(); toast('اتضافت الخامة'); drawR();
+      }) }, 'إضافة'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
+  };
+  const drawR = () => {
+    const M = im();
+    rbox.replaceChildren(table(['الخامة', 'الكمية في الكوباية', 'التكلفة', ''], recipe.map((r, k) => el('tr', null,
+      el('td', null, el('select', { class: 'i', style: 'min-width:190px', onchange: e => { if (e.target.value === '__new') { e.target.value = r.ing || ''; return newIng(r); } r.ing = e.target.value; drawR(); } },
+        el('option', { value: '' }, 'اختار خامة...'), inv.map(i => el('option', { value: i.id, selected: r.ing === i.id }, i.name + ' (' + UNITS[i.unit] + ')')), el('option', { value: '__new' }, '+ خامة جديدة مش موجودة...'))),
+      el('td', null, el('div', { class: 'row', style: 'align-items:center;flex-wrap:nowrap' }, el('input', { class: 'i', style: 'width:100px', inputmode: 'decimal', value: r.qty || '', placeholder: '0', oninput: e => { r.qty = +e.target.value || 0; drawCost(); } }),
+        el('span', { class: 'small muted' }, M[r.ing] ? UNITS[M[r.ing].unit] : ''))),
+      el('td', { class: 'b', 'data-k': k }, M[r.ing] ? fmt(M[r.ing].unit_cost * r.qty) : '—'), el('td', null, el('button', { class: 'btn o sm', onclick: () => { recipe.splice(k, 1); drawR(); } }, 'حذف'))))),
+      el('div', { class: 'row', style: 'margin-top:8px' }, el('button', { class: 'btn sm', onclick: () => { recipe.push({ ing: '', qty: 0 }); drawR(); } }, '+ خامة للريسبي'),
+        el('button', { class: 'btn o sm', onclick: () => { const r = { ing: '', qty: 0 }; recipe.push(r); drawR(); newIng(r); } }, '+ خامة جديدة')));
+    drawSum();
+  };
+  const drawCost = () => { const M = im(); rbox.querySelectorAll('td[data-k]').forEach(td => { const r = recipe[+td.dataset.k]; td.textContent = M[r.ing] ? fmt(M[r.ing].unit_cost * r.qty) : '—'; }); drawSum(); };
   drawR();
-  const ov = modal([el('h3', null, p.id ? 'تعديل ' + p.name : 'صنف جديد'), cats,
-    el('div', { class: 'row' }, el('label', { class: 'f', style: 'flex:2' }, 'الاسم', n), el('label', { class: 'f', style: 'flex:1' }, 'القسم', c), el('label', { class: 'f', style: 'flex:1' }, 'السعر (شامل الضريبة)', pr)),
-    el('label', { class: 'c', style: 'margin:10px 0' }, ac, 'متاح للبيع'),
-    el('h3', { style: 'margin-top:12px' }, 'الريسبي (بيتخصم من المخزون مع كل بيع)'), rbox,
+  const ov = modal([el('h3', null, p.id ? 'تعديل ' + p.name : 'صنف جديد في المنيو'), cats,
+    el('div', { class: 'row' }, el('label', { class: 'f', style: 'flex:2' }, 'اسم الصنف', n), el('label', { class: 'f', style: 'flex:1' }, 'القسم', c), el('label', { class: 'f', style: 'flex:1' }, 'السعر (شامل الضريبة)', pr)),
+    el('label', { class: 'c', style: 'margin:10px 0' }, ac, 'متاح للبيع في الكاشير'),
+    el('div', { class: 'rhead' }, el('h3', { style: 'margin:0' }, 'الريسبي'), el('span', { class: 'small muted' }, 'الكميات دي بتتخصم من المخزون أوتوماتيك مع كل كوباية تتباع')),
+    rbox, sumBox,
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
-      await rpc('product_save', { p: { id: p.id || null, name: n.value, cat: c.value, price: +pr.value, active: ac.checked, recipe: recipe.filter(r => r.ing && r.qty > 0) } }); ov.remove(); toast('اتحفظ'); after();
+      if (!n.value.trim()) throw new Error('اكتب اسم الصنف'); if (!(+pr.value > 0)) throw new Error('اكتب السعر');
+      await rpc('product_save', { p: { id: p.id || null, name: n.value.trim(), cat: c.value.trim() || 'أخرى', price: +pr.value, active: ac.checked, recipe: recipe.filter(r => r.ing && r.qty > 0) } }); ov.remove(); toast('اتحفظ الصنف والريسبي'); after();
     }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))], true);
 }
 
@@ -635,7 +662,9 @@ VIEWFN.closing = async () => {
       ...Object.entries(r.exp).map(([k, v]) => ['(−) ' + k, v]), ['(−) هالك وعجز جرد', r.shrink], ['ربح التشغيل', r.op, 1], ['(−) ضريبة الدخل التقديرية ' + r.inc_tax_rate + '%', r.inc_tax], ['صافي الربح بعد الضرائب', r.np, 2]];
     box.replaceChildren(
       el('div', { class: 'head' }, el('div', null, el('h2', { style: 'margin:0' }, 'تقفيل الحسابات'), el('div', { class: 'small muted' }, 'بيتحسب أوتوماتيك من الفواتير والمصروفات والمخزون. اليوم بيتقفل 1:30 بالليل، والأسبوع (سبت ← جمعة) والشهر بيتبعتوا على الإيميل مع آخر يوم.')),
-        el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(c.from, c.to, 'تقفيل ' + KN[st.kind]); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير الفترة Excel')),
+        el('div', { class: 'row' },
+          el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => { await rpc('report_email', { p_from: c.from, p_to: c.to }); toast(S.mailReady ? 'التقرير اتبعت على ' + (S.settings.owner_email || 'الإيميل') : 'اتسجل، بس مفتاح الإيميل مش متحط لسه فمش هيوصل'); }) }, 'ابعت التقرير على الإيميل'),
+          el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(c.from, c.to, 'تقفيل ' + KN[st.kind]); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير الفترة Excel'))),
       el('div', { class: 'clbar card' },
         el('div', { class: 'seg' }, Object.entries(KN).map(([k, v]) => el('button', { 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; st.ref = S.biz; load(); } }, v))),
         el('div', { class: 'nav2' }, el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي قبل', onclick: () => shift(-1) }, '→'),
@@ -688,49 +717,6 @@ function auditText(a, d) {
   }
 }
 
-/* ============================ reports ============================ */
-VIEWFN.reports = async () => {
-  const box = el('div', { class: 'grid' });
-  const f = el('input', { class: 'i', type: 'date', value: addDays(S.biz, -6) }), t = el('input', { class: 'i', type: 'date', value: S.biz });
-  const out = el('div', { class: 'grid' });
-  const preset = (a, b) => { f.value = a; t.value = b; run(); };
-  const run = async () => {
-    out.replaceChildren(el('div', { class: 'empty' }, 'جارِ الحساب...'));
-    try { const r = await rpc('report', { p_from: f.value, p_to: t.value }); out.replaceChildren(reportView(r)); } catch (e) { out.replaceChildren(el('p', { class: 'notice bad' }, errMsg(e))); }
-  };
-  const m0 = S.biz.slice(0, 8) + '01';
-  box.append(el('div', { class: 'head' }, el('h2', null, 'التقارير المالية')),
-    el('div', { class: 'card' }, el('div', { class: 'row' }, el('label', { class: 'f' }, 'من', f), el('label', { class: 'f' }, 'إلى', t), el('button', { class: 'btn', onclick: run }, 'عرض'),
-      el('button', { class: 'btn o sm', onclick: () => preset(S.biz, S.biz) }, 'النهارده'), el('button', { class: 'btn o sm', onclick: () => preset(addDays(S.biz, -6), S.biz) }, 'آخر 7 أيام'),
-      el('button', { class: 'btn o sm', onclick: () => preset(m0, S.biz) }, 'الشهر ده'),
-      el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => { await rpc('report_email', { p_from: f.value, p_to: t.value }); toast('اتبعت على الإيميل'); }) }, 'ابعته على الإيميل'),
-      el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(f.value, t.value, 'تقرير'); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير Excel'))), out);
-  run(); return box;
-};
-function reportView(r) {
-  const row = (k, v, b) => el('tr', { class: b ? 'tot' : '' }, el('td', null, k), el('td', { class: 'num' }, fmt(v)));
-  const lines = [['إجمالي المبيعات', r.gross], ['(−) ضريبة القيمة المضافة ' + r.vat_rate + '%', r.vat], ['= صافي المبيعات', r.net, 1], ['(−) تكلفة البضاعة المباعة', r.cost], ['= مجمل الربح', r.gp, 1],
-    ...Object.entries(r.exp).map(([k, v]) => ['(−) ' + k, v]), ['(−) هالك وعجز جرد', r.shrink], ['= ربح التشغيل', r.op, 1], ['(−) ضريبة الدخل التقديرية ' + r.inc_tax_rate + '%', r.inc_tax], ['= صافي الربح بعد الضرائب', r.np, 1]];
-  const pct = (a, b) => b ? num(a / b * 100, 1) + '%' : '—';
-  return el('div', { class: 'grid' },
-    el('div', { class: 'kpis' }, kpiX('المبيعات', r.gross, { dark: true }), kpiX('الطلبات', r.n, { fmt: n => num(n, 0) }), kpiX('متوسط الفاتورة', r.avg), kpiX('مجمل الربح', r.gp, { sub: 'هامش ' + pct(r.gp, r.net) }),
-      kpiX('صافي الربح', r.np, { dark: true, sub: 'هامش ' + pct(r.np, r.net) }), kpiX('تكلفة الخامات', r.cost, { sub: 'Food cost ' + pct(r.cost, r.net) }), kpiX('المصروفات', r.exp_all || 0), kpiX('مشتريات خامات', r.purchases)),
-    el('div', { class: 'g2' }, chartCard('المبيعات يوم بيوم', r.by_day.length ? columns(r.by_day.map(d => ({ k: d.biz.slice(8) + '/' + d.biz.slice(5, 7), v: +d.amt })), { label: 'المبيعات يوم بيوم' }) : el('div', { class: 'ch-empty' }, 'مفيش مبيعات في الفترة دي')),
-      chartCard('الأصناف الأكثر مبيعًا', barsH(r.items.slice(0, 8).map(i => ({ k: i.name, v: i.amt, s: '× ' + i.q })), { empty: 'مفيش مبيعات في الفترة دي' }))),
-    el('div', { class: 'g2' },
-      el('div', { class: 'card' }, el('h3', null, 'قائمة الدخل'),
-        el('table', { class: 't' }, el('tbody', null, lines.map(l => row(l[0], l[1], l[2]))))),
-      el('div', { class: 'card' }, el('h3', null, 'الخزنة وطرق الدفع'), table(['البند', 'القيمة'], [
-        ...Object.entries(PAY).map(([k, v]) => el('tr', null, el('td', null, v + ' (' + r.pay[k].n + ')'), el('td', { class: 'b' }, fmt(r.pay[k].amt)))),
-        el('tr', null, el('td', null, 'مصروفات ومشتريات من الدرج'), el('td', null, fmt(r.exp_cash))), el('tr', null, el('td', null, 'مسحوبات طوارئ'), el('td', null, fmt(r.wd))),
-        el('tr', null, el('td', null, 'إيداعات فلوس حي'), el('td', null, fmt(r.cin))), el('tr', null, el('td', null, 'خصومات'), el('td', null, fmt(r.disc))),
-        el('tr', null, el('td', null, 'فواتير ملغاة'), el('td', null, r.void_n + ' · ' + fmt(r.void_amt)))])),
-      el('div', { class: 'card' }, el('h3', null, 'المبيعات يوم بيوم'), table(['اليوم', 'طلبات', 'مبيعات'], r.by_day.map(d => el('tr', null, el('td', null, DAYS[new Date(d.biz + 'T12:00').getDay()] + ' ' + d.biz), el('td', null, d.n), el('td', { class: 'b' }, fmt(d.amt)))))),
-      el('div', { class: 'card' }, el('h3', null, 'الأصناف'), table(['الصنف', 'الكمية', 'المبيعات', 'التكلفة', 'الهامش'], r.items.map(i => el('tr', null, el('td', null, i.name), el('td', null, i.q), el('td', { class: 'b' }, fmt(i.amt)), el('td', null, fmt(i.cost)), el('td', null, i.cost ? pct(i.amt - i.cost, i.amt) : '—'))))),
-      el('div', { class: 'card' }, el('h3', null, 'الموظفين'), table(['الموظف', 'طلبات', 'مبيعات', 'خصومات', 'إلغاء', 'سحب', 'مصروف'], r.staff.map(s => el('tr', null, el('td', { class: 'b' }, s.name + ' · ' + ROLE[s.role]), el('td', null, s.n), el('td', null, fmt(s.sales)), el('td', null, fmt(s.disc)), el('td', null, s.voids), el('td', null, fmt(s.wd)), el('td', null, fmt(s.exp)))))),
-      el('div', { class: 'card' }, el('h3', null, 'الشيفتات'), table(['اليوم', 'الشيفت', 'الموجودين', 'المبيعات', 'الدرج'], r.shifts.map(s => el('tr', null, el('td', null, s.biz), el('td', null, SHS[s.type]), el('td', { class: 'small' }, s.people.join('، ')), el('td', null, fmt(s.gross)),
-        el('td', { class: s.variance < 0 ? 'red b' : '' }, s.variance == null ? (s.status === 'open' ? 'مفتوح' : 'تلقائي') : s.variance < 0 ? 'عجز ' + fmt(-s.variance) : s.variance > 0 ? 'زيادة ' + fmt(s.variance) : 'مظبوط')))))));
-}
 async function fetchAll(table, cols, filter) {
   const out = []; for (let from = 0; ; from += 1000) {
     let qq = sb.from(table).select(cols || '*').range(from, from + 999); if (filter) qq = filter(qq);
