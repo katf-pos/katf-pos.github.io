@@ -271,7 +271,7 @@ VIEWFN.pos = async () => {
         el('div', { class: 'b' }, num(l.price * l.qty)))) : el('div', { class: 'empty' }, 'اختار أصناف من المنيو'),
       el('div', { style: 'margin-top:8px' },
         el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(t.sub))),
-        el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !S.cart.length, onclick: discDlg }, S.disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: t.disc ? 'red' : '' }, t.disc ? '−' + fmt(t.disc) : '—')),
+        el('div', { class: 'tot' }, el('span', null, 'الخصم ', can('manager') ? el('button', { class: 'btn o sm', disabled: !S.cart.length, onclick: discDlg }, S.disc.v ? 'تعديل' : 'إضافة خصم') : null), el('span', { class: t.disc ? 'red' : '' }, t.disc ? '−' + fmt(t.disc) : '—')),
         el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.vin ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
         el('div', { class: 'tot big' }, el('span', null, S.vin ? 'الإجمالي' : 'الإجمالي شامل الضريبة'), el('span', null, fmt(t.total)))),
       S.tab ? null : el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل (اختياري)', el('input', { class: 'i', value: S.cust, maxlength: 60, placeholder: 'مثلاً: أستاذ محمد', oninput: e => { S.cust = e.target.value; } })),
@@ -284,7 +284,7 @@ VIEWFN.pos = async () => {
         el('div', { id: 'chg', class: 'b green', style: 'margin-top:6px' }, rcvN >= t.total && S.cart.length ? 'الباقي للعميل: ' + fmt(rcvN - t.total) : '')) : null,
       S.tab ? null : el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => checkout(e.currentTarget) }, 'ادفع دلوقتي واطبع'),
       S.tab ? null : el('button', { class: 'btn o big', style: 'margin-top:8px', disabled: !S.cart.length || !sh || S.disc.v > 0, title: S.disc.v > 0 ? 'الخصم بيتعمل وقت الدفع' : '', onclick: () => openTabDlg() }, 'حساب مفتوح · يدفع بعدين'),
-      can('manager') ? null : el('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'الخصم والإلغاء محتاجين موافقة مدير')));
+      can('manager') ? null : el('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'إلغاء الفاتورة محتاج موافقة مدير')));
   };
   const resetCart = () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.pay = 'cash'; S.split = ''; S.cust = ''; S.vin = null; };
   const items = () => S.cart.map(l => ({ pid: l.pid, qty: l.qty, note: l.note }));
@@ -346,7 +346,7 @@ VIEWFN.pos = async () => {
           el('td', null, el('div', { class: 'qty' }, el('button', { onclick: () => { pick[i.id] = Math.max(0, (pick[i.id] || 0) - 1); draw(); } }, '−'), el('span', { class: 'b' }, pick[i.id] || 0), el('button', { onclick: () => { pick[i.id] = Math.min(i.qty, (pick[i.id] || 0) + 1); draw(); } }, '+')))))),
         el('div', { style: 'margin-top:8px' },
           el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(c.sub))),
-          el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !c.sub, onclick: async () => { const r = await tabDisc(disc); if (r) { disc = r; draw(); } } }, disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: c.d ? 'red' : '' }, c.d ? '−' + fmt(c.d) : '—')),
+          el('div', { class: 'tot' }, el('span', null, 'الخصم ', !can('manager') ? null : el('button', { class: 'btn o sm', disabled: !c.sub, onclick: async () => { const r = await tabDisc(disc); if (r) { disc = r; draw(); } } }, disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: c.d ? 'red' : '' }, c.d ? '−' + fmt(c.d) : '—')),
           el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.vin ? ' (شاملة)' : '')), el('span', null, fmt(c.vat))),
           el('div', { class: 'tot big' }, el('span', null, all ? 'إجمالي الحساب' : 'المطلوب دلوقتي'), el('span', null, fmt(c.total)))),
         payBtns(pay, k => { pay = k; draw(); }),
