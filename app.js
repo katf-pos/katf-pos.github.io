@@ -162,7 +162,7 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 
 /* ============================ shell ============================ */
 const VIEWS = [
-  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['shift', 'الشيفت', 'manager'], ['cash', 'الخزنة والمصروفات', 'manager'],
+  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'manager'], ['cash', 'الخزنة والمصروفات', 'manager'],
   ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
   ['staff', 'الموظفين', 'admin'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
 const canView = v => v[2] === 'admin' ? !!(S.me && S.me.is_admin) : can(v[2]);
@@ -537,6 +537,37 @@ VIEWFN.orders = async () => {
         el('td', null, el('div', { class: 'row' },
           el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => printOrder(await rpc('order_detail', { p_id: r.id }), true)) }, 'طباعة'),
           r.status === 'paid' ? el('button', { class: 'btn r sm', onclick: () => voidDlg(r, load) }, 'إلغاء') : null)))))));
+  };
+  await load(); return box;
+};
+VIEWFN.disc = async () => {
+  const box = el('div', { class: 'grid' });
+  let mode = S.shift ? 'shift' : 'day', day = S.biz;
+  const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return ymd(x); };
+  const load = async () => {
+    let qq = sb.from('orders').select('id,no,created_at,biz,shift_id,sub,disc,disc_by,total,status,created_by,customer,void_reason').gt('disc', 0).order('created_at', { ascending: false });
+    let title;
+    if (mode === 'shift' && S.shift) { qq = qq.eq('shift_id', S.shift.id); title = 'الشيفت الحالي'; }
+    else if (mode === 'week') { qq = qq.gte('biz', addDays(S.biz, -6)).lte('biz', S.biz); title = 'آخر 7 أيام (' + addDays(S.biz, -6) + ' → ' + S.biz + ')'; }
+    else { qq = qq.eq('biz', day); title = 'يوم ' + day; }
+    const [rows, staff] = await Promise.all([q(qq), q(sb.from('staff').select('id,name'))]);
+    const nm = Object.fromEntries(staff.map(x => [x.id, x.name]));
+    const paid = rows.filter(r => r.status === 'paid'), dsum = paid.reduce((a, r) => a + +r.disc, 0), ssum = paid.reduce((a, r) => a + +r.sub, 0);
+    const modes = [['shift', 'الشيفت الحالي'], ['day', 'يوم'], ['week', 'آخر 7 أيام']];
+    box.replaceChildren(
+      el('div', { class: 'head' }, el('h2', null, 'الفواتير اللي عليها خصم'),
+        el('div', { class: 'row' }, el('div', { class: 'cats', style: 'margin:0' }, modes.map(([k, v]) => el('button', { 'aria-pressed': String(mode === k), disabled: k === 'shift' && !S.shift, onclick: () => { mode = k; load(); } }, v))),
+          mode === 'day' ? el('input', { class: 'i', type: 'date', value: day, onchange: e => { day = e.target.value; load(); } }) : null,
+          el('button', { class: 'btn o sm', onclick: load }, 'تحديث'))),
+      el('p', { class: 'small muted', style: 'margin:0' }, title + ' · الفواتير دي متسجلة ومينفعش تتحذف، ولو فاتورة اتلغت بتفضل ظاهرة هنا بعلامة "ملغاة". القائمة دي بتتبعت كمان في تقارير الإيميل.'),
+      el('div', { class: 'kpis' }, kpi('عدد الفواتير بخصم', paid.length), kpi('إجمالي الخصومات', fmt(dsum), true),
+        kpi('نسبة الخصم من المبيعات قبل الخصم', ssum ? (Math.round(dsum / ssum * 1000) / 10) + '%' : '—'), kpi('ملغاة من دول', rows.length - paid.length)),
+      el('div', { class: 'card' }, rows.length ? table(['الفاتورة', 'الوقت', 'الكاشير', 'وافق على الخصم', 'قبل الخصم', 'الخصم', 'بعد الخصم', 'الحالة', ''], rows.map(r => el('tr', null,
+        el('td', { class: 'b' }, el('span', { class: 'ltr' }, r.no), r.customer ? el('div', { class: 'small muted' }, r.customer) : null),
+        el('td', null, mode === 'day' ? tm(r.created_at) : dt(r.created_at)), el('td', null, nm[r.created_by] || '—'), el('td', null, nm[r.disc_by] || '—'),
+        el('td', null, fmt(r.sub)), el('td', { class: 'b red' }, fmt(r.disc), el('div', { class: 'small' }, (+r.sub ? Math.round(r.disc / r.sub * 1000) / 10 : 0) + '%')), el('td', { class: 'b' }, fmt(r.total)),
+        el('td', null, r.status === 'paid' ? el('span', { class: 'pill on' }, 'مدفوعة') : el('span', { class: 'pill off', title: r.void_reason || '' }, 'ملغاة')),
+        el('td', null, el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => printOrder(await rpc('order_detail', { p_id: r.id }), true)) }, 'طباعة'))))) : el('div', { class: 'empty' }, 'مفيش فواتير عليها خصم في الفترة دي')));
   };
   await load(); return box;
 };
