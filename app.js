@@ -39,10 +39,10 @@ const EXPCATS = ['تكاليف خامات', 'مصاريف مدفوعة', 'مرت
 const ACT = { login: 'دخول', logout: 'خروج', setup: 'تجهيز النظام', staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', discount: 'خصم', void: 'إلغاء فاتورة',
   approve_fail: 'موافقة مدير غلط', shift_open: 'فتح شيفت', shift_close: 'تقفيل شيفت', day_close: 'تقفيل يوم', exp: 'مصروف', wd: 'سحب نقدي', in: 'إيداع فلوس حي',
   ing_add: 'إضافة خامة', ing_edit: 'تعديل خامة', batch: 'استلام خامات', waste: 'هالك', adj: 'تسوية جرد', product_add: 'صنف جديد', product_edit: 'تعديل صنف',
-  settings: 'تعديل الإعدادات', mail_key: 'مفتاح الإيميل', reprint: 'إعادة طباعة', drawer: 'فتح الدرج' };
+  settings: 'تعديل الإعدادات', mail_key: 'مفتاح الإيميل', reprint: 'إعادة طباعة', drawer: 'فتح الدرج', tab_remove: 'شيل صنف من حساب مفتوح' };
 
 const S = { me: null, settings: {}, shift: null, biz: null, dayClosed: false, mailReady: false, products: [], view: 'pos',
-  cart: [], cat: '', q: '', disc: { t: 'amt', v: 0, appr: null }, pay: 'cash', rcv: '', lastAct: Date.now(), busy: false };
+  cart: [], cat: '', q: '', disc: { t: 'amt', v: 0, appr: null }, pay: 'cash', rcv: '', tab: null, tabs: [], lastAct: Date.now(), busy: false };
 const can = r => S.me && (r === 'staff' || (r === 'manager' && ['manager', 'owner'].includes(S.me.role)) || (r === 'owner' && S.me.role === 'owner'));
 
 function toast(msg, bad) { const d = el('div', { class: bad ? 'bad' : '' }, msg); $('#toast').append(d); setTimeout(() => d.remove(), bad ? 7000 : 3500); }
@@ -229,6 +229,7 @@ VIEWFN.pos = async () => {
       !sh ? el('div', { class: 'notice bad', style: 'margin-bottom:12px' }, 'مفيش شيفت مفتوح. ', S.dayClosed ? 'اليوم اتقفل' : el('button', { class: 'btn sm', onclick: () => openShiftDlg() }, 'افتح شيفت')) : null,
       el('div', { class: 'row', style: 'margin-bottom:10px' }, el('input', { class: 'i', style: 'flex:1', placeholder: 'ابحث عن صنف...', value: S.q, oninput: e => { S.q = e.target.value; drawList(); } }),
         can('manager') ? el('button', { class: 'btn o', onclick: async e => window.act(e.currentTarget, async () => { const [costs, inv] = await Promise.all([rpc('menu_costs'), rpc('inventory')]); prodDlg(null, null, inv || [], async () => { await loadProducts(); draw(); }); }) }, '+ صنف جديد بالريسبي') : null),
+      tabsStrip(),
       el('div', { class: 'cats' }, el('button', { 'aria-pressed': String(!S.cat), onclick: () => { S.cat = ''; draw(); } }, 'الكل'),
         cats.map(c => el('button', { 'aria-pressed': String(S.cat === c), onclick: () => { S.cat = c; draw(); } }, c))),
       prodsEl);
@@ -243,7 +244,8 @@ VIEWFN.pos = async () => {
     const t = cartTotals(); const sh = S.shift;
     const rcvN = +S.rcv || 0;
     right.replaceChildren(el('div', { class: 'card' },
-      el('div', { class: 'head' }, el('h3', { style: 'margin:0' }, 'الطلب الحالي'), S.cart.length ? el('button', { class: 'btn o sm', onclick: () => { S.cart = []; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; cart(); } }, 'مسح') : null),
+      el('div', { class: 'head' }, el('h3', { style: 'margin:0' }, S.tab ? 'إضافة على ' + S.tab.label : 'الطلب الحالي'), (S.cart.length || S.tab) ? el('button', { class: 'btn o sm', onclick: () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; cart(); } }, S.tab ? 'رجوع' : 'مسح') : null),
+      S.tab ? el('p', { class: 'notice', style: 'margin:0' }, 'اختار الأصناف الجديدة من المنيو ودوس "إضافة على الحساب". الدفع بيكون من الحساب نفسه.') : null,
       S.cart.length ? S.cart.map((l, i) => el('div', { class: 'line' },
         el('div', null, el('div', { class: 'b' }, l.name), el('div', { class: 'small muted' }, fmt(l.price), l.note ? ' · ' + l.note : ''),
           el('button', { class: 'small', style: 'border:0;background:none;color:var(--olive);cursor:pointer;padding:0', onclick: () => { const n = prompt('ملاحظة على الصنف (مثلاً: بدون سكر)', l.note); if (n != null) { l.note = n.slice(0, 120); cart(); } } }, l.note ? 'تعديل الملاحظة' : '+ ملاحظة')),
@@ -254,14 +256,143 @@ VIEWFN.pos = async () => {
         el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !S.cart.length, onclick: discDlg }, S.disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: t.disc ? 'red' : '' }, t.disc ? '−' + fmt(t.disc) : '—')),
         el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.settings.vat_incl !== false ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
         el('div', { class: 'tot big' }, el('span', null, S.settings.vat_incl !== false ? 'الإجمالي' : 'الإجمالي شامل الضريبة'), el('span', null, fmt(t.total)))),
-      el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAY).map(([k, v]) => el('button', { 'aria-pressed': String(S.pay === k), onclick: () => { S.pay = k; cart(); } }, v))),
-      S.pay === 'cash' ? el('div', { style: 'margin-top:10px' },
+      S.tab ? el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => addToTab(e.currentTarget) }, 'إضافة على الحساب') : null,
+      S.tab ? null : el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAY).map(([k, v]) => el('button', { 'aria-pressed': String(S.pay === k), onclick: () => { S.pay = k; cart(); } }, v))),
+      !S.tab && S.pay === 'cash' ? el('div', { style: 'margin-top:10px' },
         el('label', { class: 'f' }, 'المدفوع من العميل', el('input', { class: 'i', inputmode: 'decimal', value: S.rcv, placeholder: num(t.total), oninput: e => { S.rcv = e.target.value.replace(/[^\d.]/g, ''); const c = $('#chg'); if (c) c.textContent = (+S.rcv || 0) >= t.total ? 'الباقي للعميل: ' + fmt((+S.rcv || 0) - t.total) : ''; } })),
         el('div', { class: 'quick', style: 'margin-top:6px' }, [...new Set([t.total, Math.ceil(t.total / 50) * 50, Math.ceil(t.total / 100) * 100, Math.ceil(t.total / 200) * 200])].filter(v => v > 0).map(v => el('button', { onclick: () => { S.rcv = String(v); cart(); } }, num(v)))),
         el('div', { id: 'chg', class: 'b green', style: 'margin-top:6px' }, rcvN >= t.total && S.cart.length ? 'الباقي للعميل: ' + fmt(rcvN - t.total) : '')) : null,
-      el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => checkout(e.currentTarget) }, 'تأكيد الطلب وطباعة'),
+      S.tab ? null : el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => checkout(e.currentTarget) }, 'ادفع دلوقتي واطبع'),
+      S.tab ? null : el('button', { class: 'btn o big', style: 'margin-top:8px', disabled: !S.cart.length || !sh || S.disc.v > 0, title: S.disc.v > 0 ? 'الخصم بيتعمل وقت الدفع' : '', onclick: () => openTabDlg() }, 'حساب مفتوح · يدفع بعدين'),
       can('manager') ? null : el('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'الخصم والإلغاء محتاجين موافقة مدير')));
   };
+  const resetCart = () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.pay = 'cash'; };
+  const items = () => S.cart.map(l => ({ pid: l.pid, qty: l.qty, note: l.note }));
+  const withVat = sub => { const vr = +S.settings.vat || 0; return S.settings.vat_incl !== false ? +sub : Math.round(sub * (100 + vr)) / 100; };
+  const reloadTabs = async () => { try { S.tabs = await rpc('tab_list') || []; } catch (e) { console.warn(e); } const st = $('#tabsStrip'); if (st) st.replaceWith(tabsStrip()); };
+  function tabsStrip() {
+    const mins = t => Math.max(0, Math.round((Date.now() - new Date(t.opened_at)) / 60000));
+    return el('div', { id: 'tabsStrip', class: 'tabs-strip' },
+      el('div', { class: 'tabs-h' }, el('b', null, 'الحسابات المفتوحة'), el('span', { class: 'pill n' }, S.tabs.length), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, reloadTabs) }, 'تحديث')),
+      S.tabs.length ? el('div', { class: 'tabs-l' }, S.tabs.map(t => el('button', { class: 'tabc' + (S.tab && S.tab.id === t.id ? ' on' : ''), onclick: () => tabDlg(t) },
+        el('span', { class: 'b' }, t.label), el('span', { class: 'v' }, fmt(withVat(t.total))), el('span', { class: 'small muted' }, 'من ' + mins(t) + ' دقيقة · ' + t.opened_by))))
+        : el('div', { class: 'small muted' }, 'مفيش حسابات مفتوحة. اعمل الطلب ودوس "حساب مفتوح" لو العميل هيدفع بعدين.'));
+  }
+  const addToTab = btn => act(btn, async () => {
+    const r = await rpc('tab_add', { p_tab: S.tab.id, p_items: items() }); resetCart(); cart(); await reloadTabs(); toast('اتضاف على ' + r.label);
+  });
+  function openTabDlg() {
+    let kind = 'table', no = null;
+    const busy = new Set(S.tabs.filter(t => t.kind === 'table').map(t => t.table_no));
+    const name = el('input', { class: 'i', placeholder: 'اختياري: اسم العميل' });
+    const grid = el('div', { class: 'tbl-grid' }), kb = el('div', { class: 'pays', style: 'grid-template-columns:1fr 1fr' });
+    const draw = () => {
+      kb.replaceChildren(el('button', { 'aria-pressed': String(kind === 'table'), onclick: () => { kind = 'table'; draw(); } }, 'صالة (طربيزة)'), el('button', { 'aria-pressed': String(kind === 'takeaway'), onclick: () => { kind = 'takeaway'; no = null; draw(); } }, 'تيك أواي'));
+      grid.style.display = kind === 'table' ? '' : 'none';
+      grid.replaceChildren(...Array.from({ length: 20 }, (_, i) => i + 1).map(n => el('button', { 'aria-pressed': String(no === n), disabled: busy.has(n), title: busy.has(n) ? 'عليها حساب مفتوح' : '', onclick: () => { no = n; draw(); } }, n)));
+    };
+    draw();
+    const ov = modal([el('h3', null, 'حساب مفتوح · العميل يدفع بعدين'), el('div', { class: 'kpis' }, kpi('قيمة الطلب', fmt(cartTotals().total), true)),
+      el('div', { style: 'margin-top:10px' }, kb), grid, el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل', name),
+      el('p', { class: 'small muted' }, 'الطربيزات المتعلّمة عليها حساب مفتوح بالفعل، زوّد عليها من "الحسابات المفتوحة".'),
+      el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
+        if (kind === 'table' && !no) throw new Error('اختار رقم الطربيزة');
+        if (kind === 'takeaway' && !name.value.trim()) throw new Error('اكتب اسم العميل عشان تعرفه وقت الحساب');
+        const r = await rpc('tab_open', { p_kind: kind, p_table: no, p_name: name.value.trim(), p_items: items() });
+        resetCart(); ov.remove(); cart(); await reloadTabs(); toast('اتفتح حساب ' + r.label);
+      }) }, 'فتح الحساب'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
+  }
+  function tabDlg(t) {
+    const pick = Object.fromEntries(t.items.map(i => [i.id, i.qty]));
+    let pay = 'cash', rcv = '', disc = { t: 'amt', v: 0, appr: null };
+    const body = el('div');
+    const calc = () => {
+      const sub = t.items.reduce((s, i) => s + i.price * (pick[i.id] || 0), 0);
+      let d = 0; if (disc.v > 0) d = disc.t === 'pct' ? Math.round(sub * Math.min(disc.v, 100)) / 100 : Math.min(disc.v, sub);
+      const vr = +S.settings.vat || 0; let vat, total;
+      if (S.settings.vat_incl !== false) { total = sub - d; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round((sub - d) * vr) / 100; total = sub - d + vat; }
+      return { sub, d, vat, total };
+    };
+    const draw = () => {
+      const c = calc(); const all = t.items.every(i => pick[i.id] === i.qty);
+      body.replaceChildren(
+        el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'small muted' }, 'اختار الكمية اللي هتتدفع من كل صنف. عشان تقسّم الحساب، قلّل الكميات.'),
+          el('button', { class: 'btn o sm', onclick: () => { t.items.forEach(i => pick[i.id] = all ? 0 : i.qty); draw(); } }, all ? 'شيل الكل' : 'اختار الكل')),
+        table(['الصنف', 'السعر', 'على الحساب', 'هيتدفع دلوقتي', ''], t.items.map(i => el('tr', null,
+          el('td', { class: 'b' }, i.name, i.note ? el('div', { class: 'small muted' }, i.note) : null), el('td', null, num(i.price)), el('td', null, i.qty),
+          el('td', null, el('div', { class: 'qty' }, el('button', { onclick: () => { pick[i.id] = Math.max(0, (pick[i.id] || 0) - 1); draw(); } }, '−'), el('span', { class: 'b' }, pick[i.id] || 0), el('button', { onclick: () => { pick[i.id] = Math.min(i.qty, (pick[i.id] || 0) + 1); draw(); } }, '+'))),
+          el('td', null, el('button', { class: 'btn r sm', title: 'شيل من الحساب', onclick: () => removeItem(t, i) }, 'شيل'))))),
+        el('div', { style: 'margin-top:8px' },
+          el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(c.sub))),
+          el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !c.sub, onclick: async () => { const r = await tabDisc(disc); if (r) { disc = r; draw(); } } }, disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: c.d ? 'red' : '' }, c.d ? '−' + fmt(c.d) : '—')),
+          el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%'), el('span', null, fmt(c.vat))),
+          el('div', { class: 'tot big' }, el('span', null, all ? 'إجمالي الحساب' : 'المطلوب دلوقتي'), el('span', null, fmt(c.total)))),
+        el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAY).map(([k, v]) => el('button', { 'aria-pressed': String(pay === k), onclick: () => { pay = k; draw(); } }, v))),
+        pay === 'cash' ? el('div', { style: 'margin-top:8px' }, el('label', { class: 'f' }, 'المدفوع من العميل', el('input', { class: 'i', inputmode: 'decimal', value: rcv, placeholder: num(c.total), onchange: e => { rcv = e.target.value.replace(/[^\d.]/g, ''); draw(); } })),
+          (+rcv || 0) >= c.total && c.total ? el('div', { class: 'b green', style: 'margin-top:6px' }, 'الباقي للعميل: ' + fmt((+rcv || 0) - c.total)) : null) : null,
+        el('div', { class: 'acts' },
+          el('button', { class: 'btn g', disabled: !c.sub || !S.shift, onclick: e => act(e.currentTarget, async () => {
+            if (pay === 'cash' && rcv && +rcv < c.total) throw new Error('المبلغ المدفوع أقل من المطلوب');
+            const lines = t.items.filter(i => pick[i.id] > 0).map(i => ({ id: i.id, qty: pick[i.id] }));
+            const o = await rpc('tab_pay', { p_tab: t.id, p: { method: pay, received: pay === 'cash' ? (+rcv || c.total) : null, disc_type: disc.t, disc_value: disc.v || 0,
+              approver_user: disc.appr && disc.appr.user, approver_pw: disc.appr && disc.appr.pw, lines: all ? null : lines } });
+            ov.remove(); printOrder(o); await reloadTabs();
+            toast(o.tab_closed ? 'اتقفل حساب ' + o.tab_label : 'اتدفع جزء من ' + o.tab_label + '، والباقي لسه مفتوح');
+            if (!o.tab_closed) { const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); }
+          }) }, all ? 'ادفع الحساب كله واطبع' : 'ادفع المختار واطبع'),
+          el('button', { class: 'btn', onclick: () => { S.tab = { id: t.id, label: t.label }; S.cart = []; ov.remove(); cart(); const st = $('#tabsStrip'); if (st) st.replaceWith(tabsStrip()); } }, '+ زوّد أصناف'),
+          el('button', { class: 'btn o', onclick: () => moveDlg(t, () => { ov.remove(); }) }, 'نقل / تغيير الاسم'),
+          el('button', { class: 'btn o', onclick: () => printTabBill(t) }, 'طباعة الحساب'),
+          el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع')));
+    };
+    const ov = modal([el('h3', null, t.label + ' · ' + fmt(withVat(t.total)) + (S.settings.vat_incl !== false ? '' : ' شامل الضريبة')), body], true); draw();
+  }
+  async function tabDisc(cur) {
+    return new Promise(res => {
+      const tSel = el('select', { class: 'i' }, el('option', { value: 'amt', selected: cur.t === 'amt' }, 'مبلغ (ج.م)'), el('option', { value: 'pct', selected: cur.t === 'pct' }, 'نسبة %'));
+      const v = el('input', { class: 'i', inputmode: 'decimal', value: cur.v || '' });
+      const ov = modal([el('h3', null, 'خصم على الحساب'), el('div', { class: 'row' }, el('label', { class: 'f' }, 'النوع', tSel), el('label', { class: 'f' }, 'القيمة', v)),
+        el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: async () => {
+          const val = Math.max(0, +v.value || 0); let appr = null;
+          if (val > 0 && !can('manager')) { appr = await approveDlg('الخصم محتاج موافقة مدير.'); if (!appr) return; }
+          ov.remove(); res({ t: tSel.value, v: val, appr });
+        } }, 'تطبيق'), el('button', { class: 'btn o', onclick: () => { ov.remove(); res(null); } }, 'رجوع'))]);
+    });
+  }
+  async function removeItem(t, i) {
+    const qn = el('input', { class: 'i', inputmode: 'numeric', value: '1' });
+    const ov = modal([el('h3', null, 'شيل ' + i.name + ' من ' + t.label), el('p', { class: 'notice warn' }, 'الصنف ده اتطلب. شيله بس لو العميل ما أخدهوش.'),
+      el('label', { class: 'f' }, 'الكمية (من ' + i.qty + ')', qn),
+      el('div', { class: 'acts' }, el('button', { class: 'btn r', onclick: async e => {
+        const n = Math.round(+qn.value || 0); if (n < 1 || n > i.qty) return toast('كمية غير صحيحة', true);
+        let ap = {}; if (!can('manager')) { const a = await approveDlg('شيل صنف من الحساب محتاج موافقة مدير.'); if (!a) return; ap = { p_user: a.user, p_pw: a.pw }; }
+        await act(e.currentTarget, async () => { await rpc('tab_remove_item', Object.assign({ p_item: i.id, p_qty: n }, ap)); closeModals(); await reloadTabs(); toast('اتشال من الحساب'); const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); });
+      } }, 'شيل'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
+  }
+  function moveDlg(t, after) {
+    let kind = t.kind, no = t.table_no;
+    const busy = new Set(S.tabs.filter(x => x.kind === 'table' && x.id !== t.id).map(x => x.table_no));
+    const name = el('input', { class: 'i', value: t.name || '' });
+    const kb = el('div', { class: 'pays', style: 'grid-template-columns:1fr 1fr' }), grid = el('div', { class: 'tbl-grid' });
+    const draw = () => {
+      kb.replaceChildren(el('button', { 'aria-pressed': String(kind === 'table'), onclick: () => { kind = 'table'; draw(); } }, 'صالة (طربيزة)'), el('button', { 'aria-pressed': String(kind === 'takeaway'), onclick: () => { kind = 'takeaway'; draw(); } }, 'تيك أواي'));
+      grid.style.display = kind === 'table' ? '' : 'none';
+      grid.replaceChildren(...Array.from({ length: 20 }, (_, i) => i + 1).map(n => el('button', { 'aria-pressed': String(no === n), disabled: busy.has(n), onclick: () => { no = n; draw(); } }, n)));
+    };
+    draw();
+    const ov = modal([el('h3', null, 'نقل ' + t.label), kb, grid, el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل', name),
+      el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
+        const r = await rpc('tab_move', { p_tab: t.id, p_kind: kind, p_table: kind === 'table' ? no : null, p_name: name.value.trim() });
+        ov.remove(); after && after(); await reloadTabs(); toast('اتنقل إلى ' + r.label);
+      }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
+  }
+  async function printTabBill(t) {
+    const sub = t.items.reduce((s, i) => s + i.price * i.qty, 0); const vr = +S.settings.vat || 0;
+    let vat, total; if (S.settings.vat_incl !== false) { total = sub; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round(sub * vr) / 100; total = sub + vat; }
+    const cv = await drawReceipt({ no: '—', created_at: new Date().toISOString(), cashier: S.me.name, shift_type: S.shift && S.shift.type, tab_label: t.label,
+      items: t.items, sub, disc: 0, vat, total, method: null, bill: true }, 'حساب · لسه متدفعش');
+    printCanvases([cv]);
+  }
   const discDlg = () => {
     const tSel = el('select', { class: 'i' }, el('option', { value: 'amt', selected: S.disc.t === 'amt' }, 'مبلغ (ج.م)'), el('option', { value: 'pct', selected: S.disc.t === 'pct' }, 'نسبة %'));
     const v = el('input', { class: 'i', inputmode: 'decimal', value: S.disc.v || '' });
@@ -286,7 +417,8 @@ VIEWFN.pos = async () => {
       el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => ov.remove() }, 'طلب جديد'), el('button', { class: 'btn o', onclick: () => printOrder(o, true) }, 'إعادة الطباعة'))]);
     setTimeout(() => { if (ov.isConnected) ov.remove(); }, 8000);
   });
-  draw();
+  await reloadTabs(); draw();
+  const tick = setInterval(() => { if (!wrap.isConnected) return clearInterval(tick); if (!$('#ovRoot').children.length) reloadTabs(); }, 30000);
   return wrap;
 };
 
@@ -305,7 +437,8 @@ async function drawReceipt(o, copy) {
   y += 6; x.fillRect(L, y, W - 48, 3); y += 14;
   t(copy, '700 26px Cairo', 'center', W / 2, y + 24); y += 40;
   const kv = (k, v) => { t(k, '400 22px Cairo', 'right', R, y + 22); x.direction = 'ltr'; t(v, '400 22px Cairo', 'left', L, y + 22); x.direction = 'rtl'; y += 32; };
-  kv('رقم الفاتورة', o.no); kv('التاريخ', dt(o.created_at)); kv('الكاشير', o.cashier || ''); kv('الشيفت', SHS[o.shift_type] || '');
+  if (o.tab_label) { t(o.tab_label, '700 30px Cairo', 'center', W / 2, y + 30); y += 46; }
+  if (!o.bill) kv('رقم الفاتورة', o.no); kv('التاريخ', dt(o.created_at)); kv('الكاشير', o.cashier || ''); kv('الشيفت', SHS[o.shift_type] || '');
   const dash = () => { y += 4; x.setLineDash([6, 5]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.lineWidth = 2; x.stroke(); x.setLineDash([]); y += 14; };
   dash();
   t('الصنف', '700 22px Cairo', 'right', R, y + 22); t('الكمية', '700 22px Cairo', 'center', W / 2 - 40, y + 22); x.direction = 'ltr'; t('القيمة', '700 22px Cairo', 'left', L, y + 22); x.direction = 'rtl'; y += 34;
@@ -317,7 +450,7 @@ async function drawReceipt(o, copy) {
   dash();
   kv('المجموع', num(o.sub)); if (+o.disc) kv('الخصم', '-' + num(o.disc)); kv('ضريبة القيمة المضافة ' + (c.vat || 0) + '%' + (c.vat_incl !== false ? ' (شاملة)' : ''), num(o.vat));
   y += 4; x.fillRect(L, y, W - 48, 3); y += 10; t(c.vat_incl !== false ? 'الإجمالي' : 'الإجمالي بالضريبة', '700 32px Cairo', 'right', R, y + 34); x.direction = 'ltr'; t(num(o.total) + ' EGP', '700 32px Cairo', 'left', L, y + 34); x.direction = 'rtl'; y += 50;
-  kv('طريقة الدفع', PAY[o.method]); if (o.method === 'cash') { kv('المدفوع', num(o.received)); kv('الباقي', num(o.change_amt)); }
+  if (!o.bill) kv('طريقة الدفع', PAY[o.method]); if (o.method === 'cash') { kv('المدفوع', num(o.received)); kv('الباقي', num(o.change_amt)); }
   if (o.status === 'void') { y += 6; t('*** فاتورة ملغاة ***', '700 26px Cairo', 'center', W / 2, y + 24); y += 36; }
   y += 8; x.fillRect(L, y, W - 48, 1); y += 16; t(c.footer || '', '400 21px Cairo', 'center', W / 2, y + 22); y += 34;
   x.direction = 'ltr'; x.letterSpacing = '6px'; t('KATF · SPECIALTY CAFÉ', '500 13px Montserrat', 'center', W / 2, y + 14); x.letterSpacing = '0px'; y += 40;
@@ -341,7 +474,7 @@ VIEWFN.orders = async () => {
   const box = el('div', { class: 'grid' });
   let day = S.biz;
   const load = async () => {
-    let qq = sb.from('orders').select('id,no,created_at,total,method,status,disc,created_by,void_reason').eq('biz', day).order('created_at', { ascending: false });
+    let qq = sb.from('orders').select('id,no,created_at,total,method,status,disc,created_by,void_reason,tab_label').eq('biz', day).order('created_at', { ascending: false });
     if (!can('manager')) qq = qq.eq('created_by', S.me.id);
     const [rows, staff] = await Promise.all([q(qq), q(sb.from('staff').select('id,name'))]);
     const nm = Object.fromEntries(staff.map(s => [s.id, s.name]));
@@ -352,7 +485,7 @@ VIEWFN.orders = async () => {
       el('div', { class: 'kpis' }, kpi('عدد الطلبات', paid.length), kpi('إجمالي المبيعات', fmt(paid.reduce((s, r) => s + +r.total, 0)), true),
         kpi('ملغاة', rows.length - paid.length)),
       el('div', { class: 'card' }, table(['الرقم', 'الوقت', 'الكاشير', 'الدفع', 'الإجمالي', 'الحالة', ''], rows.map(r => el('tr', null,
-        el('td', { class: 'b' }, el('span', { class: 'ltr' }, r.no)), el('td', null, tm(r.created_at)), el('td', null, nm[r.created_by] || '—'), el('td', null, PAY[r.method]),
+        el('td', { class: 'b' }, el('span', { class: 'ltr' }, r.no), r.tab_label ? el('div', { class: 'small muted' }, r.tab_label) : null), el('td', null, tm(r.created_at)), el('td', null, nm[r.created_by] || '—'), el('td', null, PAY[r.method]),
         el('td', { class: 'b' }, fmt(r.total), +r.disc ? el('div', { class: 'small red' }, 'خصم ' + fmt(r.disc)) : null),
         el('td', null, r.status === 'paid' ? el('span', { class: 'pill on' }, 'مدفوعة') : el('span', { class: 'pill off', title: r.void_reason || '' }, 'ملغاة')),
         el('td', null, el('div', { class: 'row' },
@@ -412,7 +545,9 @@ async function closeShiftDlg(live) {
   const counts = {};
   const diff = el('div', { class: 'b' });
   counted.oninput = () => { const v = +counted.value; diff.textContent = counted.value === '' ? '' : (v - live.expected < 0 ? 'عجز ' + fmt(live.expected - v) : v - live.expected > 0 ? 'زيادة ' + fmt(v - live.expected) : 'الدرج مظبوط ✓'); diff.className = 'b ' + (v - live.expected < 0 ? 'red' : 'green'); };
+  let openTabs = []; try { openTabs = await rpc('tab_list') || []; } catch (e) { }
   const ov = modal([el('h3', null, 'تقفيل الشيفت ' + SHS[live.shift.type]),
+    openTabs.length ? el('p', { class: 'notice warn' }, 'فيه ' + openTabs.length + ' حساب مفتوح لسه متدفعش (' + fmt(openTabs.reduce((a, t) => a + +t.total, 0) * (S.settings.vat_incl !== false ? 1 : 1 + (+S.settings.vat || 0) / 100)) + '): ' + openTabs.map(t => t.label).join('، ') + '. الحسابات دي هتفضل مفتوحة وتتدفع في الشيفت الجاي، ومش داخلة في الدرج دلوقتي.') : null,
     el('div', { class: 'kpis' }, kpi('المتوقع في الدرج', fmt(live.expected), true), kpi('المبيعات', fmt(live.report.gross))),
     el('div', { class: 'row', style: 'margin-top:12px' }, el('label', { class: 'f', style: 'flex:1' }, 'الكاش المعدود فعلًا في الدرج', counted)), diff,
     inv.length ? el('details', { style: 'margin-top:12px' }, el('summary', { class: 'b', style: 'cursor:pointer' }, 'جرد الخامات (اختياري): اكتب الكمية الفعلية للي عديته بس'),
@@ -714,6 +849,7 @@ function auditText(a, d) {
     case 'staff_add': case 'staff_edit': return (d.name || '') + ' · ' + (ROLE[d.role] || '') + (d.pw_changed ? ' · تغيير باسورد' : '') + (d.active === false ? ' · موقوف' : '');
     case 'day_close': return d.biz + (d.auto ? ' · تلقائي' : '');
     case 'reprint': return d.no || '';
+    case 'tab_remove': return (d.tab || '') + ' · ' + (d.name || '') + ' × ' + (d.qty || '') + ' · ' + fmt(d.amount) + ' · موافقة ' + (d.approved_by || '');
     default: { const s = JSON.stringify(d); return s === '{}' ? '' : s.slice(0, 120); }
   }
 }
