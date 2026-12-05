@@ -160,7 +160,7 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 const VIEWS = [
   ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['shift', 'الشيفت', 'manager'], ['cash', 'الخزنة والمصروفات', 'manager'],
   ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
-  ['staff', 'الموظفين', 'owner'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
+  ['staff', 'الموظفين', 'admin'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
 const canView = v => v[2] === 'admin' ? !!(S.me && S.me.is_admin) : can(v[2]);
 const defaultView = () => S.me.role === 'owner' ? 'dash' : 'pos';
 function topBar() {
@@ -729,7 +729,7 @@ VIEWFN.staff = async () => {
   const rows = await q(sb.from('staff').select('*').order('created_at'));
   const box = el('div', { class: 'grid' });
   box.append(el('div', { class: 'head' }, el('h2', null, 'الموظفين والصلاحيات'), el('button', { class: 'btn', onclick: () => staffDlg(null) }, 'موظف جديد')),
-    el('div', { class: 'notice' }, el('b', null, 'الموظف: '), 'يعمل طلبات ويطبع ويشوف طلباته بس. ', el('b', null, 'المدير: '), 'الشيفتات والخزنة والمخزون والمنيو والخصم والإلغاء. ', el('b', null, 'المالك: '), 'كل حاجة + التقارير والتكاليف والأرباح والموظفين.'),
+    el('div', { class: 'notice' }, el('b', null, 'الموظف: '), 'يعمل طلبات ويطبع ويشوف طلباته بس. ', el('b', null, 'المدير: '), 'الشيفتات والخزنة والمخزون والمنيو والخصم والإلغاء. ', el('b', null, 'المالك: '), 'تقفيل الحسابات والداشبورد والتكاليف والأرباح وسجل الرقابة. ', el('b', null, 'المطور: '), 'إعدادات النظام والموظفين والباسوردات.'),
     el('div', { class: 'card' }, table(['الاسم', 'اسم المستخدم', 'الدور', 'الحالة', ''], rows.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, el('span', { class: 'ltr' }, s.username)),
       el('td', null, roleName(s)), el('td', null, s.active ? el('span', { class: 'pill on' }, 'نشط') : el('span', { class: 'pill off' }, 'موقوف')),
       el('td', null, el('button', { class: 'btn o sm', onclick: () => staffDlg(s) }, 'تعديل')))))));
