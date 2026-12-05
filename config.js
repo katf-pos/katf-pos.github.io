@@ -6,6 +6,9 @@ window.KATF_CONFIG = {
   // صور صفحة الدخول: ضيف صور المكان في فولدر assets واكتب اسمها هنا
   // fit: 'cover' للصور العادية، و 'contain' للوجو
   photos: [
-    { src: 'assets/katf-logo.jpg', fit: 'contain' }
+    { src: 'assets/katf-logo.jpg', fit: 'contain' },
+    { src: 'assets/latte.jpg', fit: 'cover' },
+    { src: 'assets/coffee-pour.jpg', fit: 'cover' },
+    { src: 'assets/v60.jpg', fit: 'cover' }
   ]
 };

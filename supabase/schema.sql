@@ -488,6 +488,7 @@ begin
   if coalesce(trim(p_name),'') = '' then raise exception 'اكتب الاسم'; end if;
   if exists (select 1 from public.staff where username = p_username) then raise exception 'اسم المستخدم ده موجود'; end if;
   em := p_username || '@katf.local';
+  perform set_config('katf.allow_user', '1', true);
   insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
     raw_app_meta_data, raw_user_meta_data, created_at, updated_at, confirmation_token, email_change, email_change_token_new, recovery_token)
   values ('00000000-0000-0000-0000-000000000000', v, 'authenticated', 'authenticated', em,
@@ -1190,3 +1191,16 @@ alter function private.m_table(text) set search_path = public;
 alter function private.report_html(jsonb,text) set search_path = public;
 drop policy if exists katf_flags on public.report_flags;
 create policy katf_flags on public.report_flags for select to authenticated using (private.has_role('owner'));
+
+-- قفل التسجيل العام: أي حساب جديد لازم يتعمل من جوه النظام (المالك) بس
+create or replace function private.block_signup() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(current_setting('katf.allow_user', true), '') <> '1' then
+    raise exception 'التسجيل مقفول. الحسابات بتتعمل من جوه نظام كتف بس';
+  end if;
+  return new;
+end $$;
+drop trigger if exists katf_block_signup on auth.users;
+create trigger katf_block_signup before insert on auth.users for each row execute function private.block_signup();
+revoke execute on function private.block_signup() from public, anon, authenticated;
