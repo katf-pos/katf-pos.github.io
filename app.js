@@ -33,7 +33,12 @@ const PAY = { cash: 'كاش', instapay: 'إنستاباي', visa: 'فيزا', wa
 const PAYN = Object.assign({ split: 'كاش + فيزا' }, PAY);
 const PAYB = Object.assign({}, PAY, { split: 'كاش + فيزا' });
 const vinDef = () => S.settings.vat_incl !== false;
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D' || e.code === 'KeyD')) { if (window._posVin) { e.preventDefault(); window._posVin(); } } });
+const vinGet = () => { if (!S.me || !can('manager')) return vinDef(); let v = null; try { v = localStorage.getItem('katf_vin'); } catch (e) { } return v == null ? vinDef() : v === '1'; };
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !window._posVin) return;
+  if (e.code === 'KeyD' || e.key === 'd' || e.key === 'D') { e.preventDefault(); window._posVin(true); }
+  else if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') && can('manager')) { e.preventDefault(); window._posVin(false); }
+});
 const ROLE = { staff: 'موظف', manager: 'مدير', owner: 'المالك' };
 const roleName = p => p && p.is_admin ? 'المطور' : ROLE[p && p.role] || '';
 const SH = { m: 'الصباحي (8ص–4م)', e: 'المسائي (4م–1ص)' };
@@ -218,7 +223,7 @@ function cartTotals() {
   const sub = S.cart.reduce((s, l) => s + l.price * l.qty, 0);
   let disc = 0; if (S.disc.v > 0) disc = S.disc.t === 'pct' ? Math.round(sub * Math.min(S.disc.v, 100)) / 100 : Math.min(S.disc.v, sub);
   const vr = +S.settings.vat || 0; let vat, total;
-  if (S.vin == null) S.vin = vinDef();
+  S.vin = vinGet();
   if (S.vin) { total = sub - disc; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round((sub - disc) * vr) / 100; total = sub - disc + vat; }
   return { sub, disc, vat, total };
 }
@@ -245,8 +250,8 @@ VIEWFN.pos = async () => {
     drawList(); cart();
   };
   let tabRedraw = null;
-  const vinBtn = () => el('button', { class: 'btn o sm vinb', 'aria-pressed': String(!!S.vin), title: 'اختصار: Ctrl + D', onclick: () => window._posVin() }, S.vin ? '✓ السعر شامل الضريبة' : 'السعر شامل الضريبة · Ctrl+D');
-  window._posVin = () => { if (!wrap.isConnected) { window._posVin = null; return; } S.vin = !(S.vin == null ? vinDef() : S.vin); if (tabRedraw && tabRedraw()) return; cart(); toast(S.vin ? 'السعر بقى شامل الضريبة' : 'الضريبة بتتضاف على السعر'); };
+  window._posVin = on => { if (!wrap.isConnected) { window._posVin = null; return; } if (!can('manager')) return;
+    try { localStorage.setItem('katf_vin', on ? '1' : '0'); } catch (e) { } S.vin = vinGet(); if (!(tabRedraw && tabRedraw())) cart(); };
   const payBtns = (cur, set) => el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAYB).map(([k, v]) => el('button', { 'aria-pressed': String(cur === k), onclick: () => set(k) }, v)));
   const splitBox = (total, val, set) => { const c = +val || 0, ok = c > 0 && c < total; return el('div', { style: 'margin-top:10px' },
     el('div', { class: 'row' }, el('label', { class: 'f', style: 'flex:1' }, 'المبلغ الكاش', el('input', { class: 'i', inputmode: 'decimal', value: val, placeholder: '0', onchange: e => set(e.target.value.replace(/[^\d.]/g, '')) })),
@@ -268,7 +273,6 @@ VIEWFN.pos = async () => {
         el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(t.sub))),
         el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !S.cart.length, onclick: discDlg }, S.disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: t.disc ? 'red' : '' }, t.disc ? '−' + fmt(t.disc) : '—')),
         el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.vin ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
-        S.tab ? null : el('div', { style: 'margin:4px 0' }, vinBtn()),
         el('div', { class: 'tot big' }, el('span', null, S.vin ? 'الإجمالي' : 'الإجمالي شامل الضريبة'), el('span', null, fmt(t.total)))),
       S.tab ? null : el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل (اختياري)', el('input', { class: 'i', value: S.cust, maxlength: 60, placeholder: 'مثلاً: أستاذ محمد', oninput: e => { S.cust = e.target.value; } })),
       S.tab ? el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => addToTab(e.currentTarget) }, 'إضافة على الحساب') : null,
@@ -322,9 +326,10 @@ VIEWFN.pos = async () => {
   }
   function tabDlg(t) {
     const pick = Object.fromEntries(t.items.map(i => [i.id, i.qty]));
-    let pay = 'cash', rcv = '', split = '', disc = { t: 'amt', v: 0, appr: null }; S.vin = vinDef();
+    let pay = 'cash', rcv = '', split = '', disc = { t: 'amt', v: 0, appr: null }; S.vin = vinGet();
     const body = el('div');
     const calc = () => {
+      S.vin = vinGet();
       const sub = t.items.reduce((s, i) => s + i.price * (pick[i.id] || 0), 0);
       let d = 0; if (disc.v > 0) d = disc.t === 'pct' ? Math.round(sub * Math.min(disc.v, 100)) / 100 : Math.min(disc.v, sub);
       const vr = +S.settings.vat || 0; let vat, total;
@@ -343,7 +348,6 @@ VIEWFN.pos = async () => {
           el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(c.sub))),
           el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !c.sub, onclick: async () => { const r = await tabDisc(disc); if (r) { disc = r; draw(); } } }, disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: c.d ? 'red' : '' }, c.d ? '−' + fmt(c.d) : '—')),
           el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.vin ? ' (شاملة)' : '')), el('span', null, fmt(c.vat))),
-          el('div', { style: 'margin:4px 0' }, vinBtn()),
           el('div', { class: 'tot big' }, el('span', null, all ? 'إجمالي الحساب' : 'المطلوب دلوقتي'), el('span', null, fmt(c.total)))),
         payBtns(pay, k => { pay = k; draw(); }),
         pay === 'split' ? splitBox(c.total, split, v => { split = v; draw(); }) : null,
@@ -573,11 +577,12 @@ VIEWFN.disc = async () => {
 };
 function voidDlg(o, after) {
   const reason = el('input', { class: 'i', placeholder: 'مثلاً: العميل غيّر الطلب' }); const rs = el('input', { type: 'checkbox', checked: true });
-  const ov = modal([el('h3', null, 'إلغاء الفاتورة ' + o.no), el('p', { class: 'notice warn' }, 'القيمة: ' + fmt(o.total) + '.'),
+  const ov = modal([el('h3', null, 'إلغاء الفاتورة ' + o.no), el('p', { class: 'notice warn' }, 'القيمة: ' + fmt(o.total) + '.' + (+o.disc > 0 ? ' الفاتورة دي عليها خصم ' + fmt(o.disc) + '، وإلغاؤها للمالك بس.' : '')),
     el('label', { class: 'f' }, 'سبب الإلغاء', reason), el('label', { class: 'c', style: 'margin-top:10px' }, rs, 'رجّع الخامات للمخزون (الطلب ما اتعملش)'),
     el('div', { class: 'acts' }, el('button', { class: 'btn r', onclick: async e => {
       if (!reason.value.trim()) return toast('اكتب سبب الإلغاء', true);
-      let ap = {}; if (!can('manager')) { const a = await approveDlg('إلغاء الفاتورة محتاج موافقة مدير.'); if (!a) return; ap = { p_user: a.user, p_pw: a.pw }; }
+      const own = +o.disc > 0; let ap = {};
+      if (own ? !can('owner') : !can('manager')) { const a = await approveDlg(own ? 'الفاتورة دي عليها خصم، وإلغاؤها محتاج موافقة المالك (اكتب اسم مستخدم وباسورد المالك).' : 'إلغاء الفاتورة محتاج موافقة مدير.'); if (!a) return; ap = { p_user: a.user, p_pw: a.pw }; }
       await act(e.currentTarget, async () => { await rpc('void_order', Object.assign({ p_id: o.id, p_reason: reason.value.trim(), p_restock: rs.checked }, ap)); ov.remove(); toast('اتلغت الفاتورة'); after && after(); });
     } }, 'تأكيد الإلغاء'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
