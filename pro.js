@@ -188,7 +188,6 @@ function xlTiles(ws, tiles, perRow) {
     ws.getRow(r).height = 20; ws.getRow(r + 1).height = 32; ws._r = r + 3;
   }
 }
-function xlNote(ws, text, span) { const r = ws._r; ws.mergeCells(r, 1, r, span); const c = ws.getCell(r, 1); c.value = text; c.font = { name: XFONT, size: 9, italic: true, color: { argb: XL.muted } }; c.alignment = { horizontal: 'right', wrapText: true }; ws.getRow(r).height = 30; ws._r = r + 2; }
 async function xlSave(wb, name) {
   wb.creator = 'KATF POS'; wb.company = 'كتف · KATF Specialty Café'; wb.created = new Date(); wb.title = name;
   const buf = await wb.xlsx.writeBuffer();

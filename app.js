@@ -662,7 +662,7 @@ VIEWFN.closing = async () => {
     const lines = [['إجمالي المبيعات', r.gross], ['(−) ضريبة القيمة المضافة ' + r.vat_rate + '%', r.vat], ['صافي المبيعات', r.net, 1], ['(−) تكلفة البضاعة المباعة', r.cost], ['مجمل الربح', r.gp, 1],
       ...Object.entries(r.exp).map(([k, v]) => ['(−) ' + k, v]), ['(−) هالك وعجز جرد', r.shrink], ['ربح التشغيل', r.op, 1], ['(−) ضريبة الدخل التقديرية ' + r.inc_tax_rate + '%', r.inc_tax], ['صافي الربح بعد الضرائب', r.np, 2]];
     box.replaceChildren(
-      el('div', { class: 'head' }, el('div', null, el('h2', { style: 'margin:0' }, 'تقفيل الحسابات'), el('div', { class: 'small muted' }, 'بيتحسب أوتوماتيك من الفواتير والمصروفات والمخزون. اليوم بيتقفل 1:30 بالليل، والأسبوع (سبت ← جمعة) والشهر بيتبعتوا على الإيميل مع آخر يوم.')),
+      el('div', { class: 'head' }, el('div', null, el('h2', { style: 'margin:0' }, 'تقفيل الحسابات')),
         el('div', { class: 'row' },
           el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => { await rpc('report_email', { p_from: c.from, p_to: c.to }); toast(S.mailReady ? 'التقرير اتبعت على ' + (S.settings.owner_email || 'الإيميل') : 'اتسجل، بس مفتاح الإيميل مش متحط لسه فمش هيوصل'); }) }, 'ابعت التقرير على الإيميل'),
           el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(c.from, c.to, 'تقفيل ' + KN[st.kind]); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير الفترة Excel'))),
