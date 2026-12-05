@@ -95,12 +95,17 @@ async function loadMe() {
 }
 async function refreshMe() { try { if (!(await loadMe())) return logout(true); } catch (e) { console.warn(e); } }
 
-function heroSlides() {
-  const photos = (CFG.photos && CFG.photos.length ? CFG.photos : [{ src: 'assets/katf-logo.jpg', fit: 'contain' }]);
-  const imgs = photos.map((p, i) => el('img', { class: 'slide ' + (p.fit || 'cover') + (i === 0 ? ' on' : ''), src: p.src, alt: i === 0 ? 'كتف كافيه' : '' }));
-  if (imgs.length > 1) { let k = 0; clearInterval(S.slideT); S.slideT = setInterval(() => { imgs[k].classList.remove('on'); k = (k + 1) % imgs.length; imgs[k].classList.add('on'); }, 6000); }
-  return el('section', { class: 'hero' }, imgs,
-    el('div', { class: 'cap' }, el('div', { class: 'brand' }, el('span', { class: 'k' }, 'KATF'), el('span', { class: 'd' }), el('span', { class: 'c' }, 'SPECIALTY CAFÉ'))));
+function loginBg() {
+  const all = (CFG.photos || []).filter(p => (p.fit || 'cover') === 'cover');
+  const photos = all.length ? all : [{ src: 'assets/katf-logo.jpg' }];
+  const imgs = photos.map((p, i) => el('div', { class: 'ph' + (i === 0 ? ' on' : ''), style: `background-image:url('${p.src}')` }));
+  const dots = photos.map((_, i) => el('i', { class: i === 0 ? 'on' : '' }));
+  clearInterval(S.slideT);
+  if (imgs.length > 1) { let k = 0; S.slideT = setInterval(() => {
+    if (!document.body.contains(imgs[0])) return clearInterval(S.slideT);
+    imgs[k].classList.remove('on'); dots[k].classList.remove('on'); k = (k + 1) % imgs.length;
+    imgs[k].classList.add('on'); dots[k].classList.remove('on'); void dots[k].offsetWidth; dots[k].classList.add('on'); }, 7000); }
+  return { bg: el('div', { class: 'lbg', 'aria-hidden': 'true' }, imgs), dots: el('div', { class: 'ldots', 'aria-hidden': 'true' }, dots) };
 }
 function pwField(id, label, ac) {
   const inp = el('input', { id, type: 'password', autocomplete: ac || 'current-password', required: true, minlength: 6 });
@@ -125,12 +130,15 @@ function renderLogin(msg) {
       S.view = defaultView(); renderApp();
     } catch (er) { msgEl.textContent = errMsg(er); btn.disabled = false; btn.textContent = 'تسجيل الدخول'; }
   } },
-    wm(), el('div', { class: 'sep' }, 'CAFÉ'),
-    el('h2', { class: 'ttl' }, 'تسجيل الدخول'),
+    el('div', { class: 'lmark' }, wm(), el('div', { class: 'sep' }, 'CAFÉ')),
+    el('div', { class: 'lhead' }, el('h1', null, 'تسجيل الدخول'), el('p', null, 'نظام الكاشير والإدارة')),
     el('label', { class: 'fld' }, 'اسم المستخدم', u), pwField('lp', 'الباسورد'),
-    btn, msgEl,
-    el('div', { class: 'foot' }, el('div', { class: 'lock' }, lockIcon(), 'اتصال آمن')));
-  $('#app').replaceChildren(el('div', { class: 'auth' }, heroSlides(), el('section', { class: 'panel' }, form)));
+    btn, msgEl);
+  const { bg, dots } = loginBg();
+  $('#app').replaceChildren(el('div', { class: 'login' }, bg, el('div', { class: 'lshade', 'aria-hidden': 'true' }),
+    el('header', { class: 'ltop' }, el('span', { class: 'k' }, 'KATF'), el('span', { class: 'd' }), el('span', { class: 'c' }, 'SPECIALTY CAFÉ')),
+    el('section', { class: 'lcenter' }, el('div', { class: 'glass' }, form)),
+    el('footer', { class: 'lfoot' }, el('div', { class: 'lock' }, lockIcon(), 'اتصال آمن'), dots, el('span', { class: 'yr' }, '© ' + new Date().getFullYear() + ' KATF'))));
   setTimeout(() => u.focus(), 50);
 }
 function lockIcon() {
