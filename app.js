@@ -31,6 +31,7 @@ function tm(ts) { if (!ts) return '—'; const d = new Date(ts); return pad(d.ge
 function dt(ts) { if (!ts) return '—'; const d = new Date(ts); return ymd(d) + ' ' + tm(ts); }
 const PAY = { cash: 'كاش', instapay: 'إنستاباي', visa: 'فيزا', wallet: 'محفظة إلكترونية' };
 const ROLE = { staff: 'موظف', manager: 'مدير', owner: 'المالك' };
+const roleName = p => p && p.is_admin ? 'المطور' : ROLE[p && p.role] || '';
 const SH = { m: 'الصباحي (8ص–4م)', e: 'المسائي (4م–1ص)' };
 const SHS = { m: 'الصباحي', e: 'المسائي' };
 const UNITS = { g: 'جرام', ml: 'مل', pc: 'قطعة' };
@@ -171,7 +172,7 @@ function topBar() {
       sh ? el('span', { class: 'pill on' }, 'شيفت ' + SHS[sh.type] + ' مفتوح') : el('span', { class: 'pill off' }, 'مفيش شيفت مفتوح'),
       S.dayClosed ? el('span', { class: 'pill w' }, 'اليوم متقفل') : null,
       can('owner') ? el('button', { class: 'xlbtn', title: 'تصدير السيستم كله Excel', 'aria-label': 'تصدير Excel', onclick: excelDlg }, xlIcon(), el('span', null, 'Excel')) : null,
-      el('span', null, el('b', null, S.me.name), ' · ', ROLE[S.me.role]),
+      el('span', null, el('b', null, S.me.name), ' · ', roleName(S.me)),
       el('button', { class: 'btn ghost sm', onclick: () => logout() }, 'خروج')));
 }
 function xlIcon() {
@@ -251,8 +252,8 @@ VIEWFN.pos = async () => {
       el('div', { style: 'margin-top:8px' },
         el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(t.sub))),
         el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !S.cart.length, onclick: discDlg }, S.disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: t.disc ? 'red' : '' }, t.disc ? '−' + fmt(t.disc) : '—')),
-        el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة ق.م ' + (S.settings.vat || 0) + '%' + (S.settings.vat_incl !== false ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
-        el('div', { class: 'tot big' }, el('span', null, 'الإجمالي'), el('span', null, fmt(t.total)))),
+        el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.settings.vat_incl !== false ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
+        el('div', { class: 'tot big' }, el('span', null, S.settings.vat_incl !== false ? 'الإجمالي' : 'الإجمالي شامل الضريبة'), el('span', null, fmt(t.total)))),
       el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAY).map(([k, v]) => el('button', { 'aria-pressed': String(S.pay === k), onclick: () => { S.pay = k; cart(); } }, v))),
       S.pay === 'cash' ? el('div', { style: 'margin-top:10px' },
         el('label', { class: 'f' }, 'المدفوع من العميل', el('input', { class: 'i', inputmode: 'decimal', value: S.rcv, placeholder: num(t.total), oninput: e => { S.rcv = e.target.value.replace(/[^\d.]/g, ''); const c = $('#chg'); if (c) c.textContent = (+S.rcv || 0) >= t.total ? 'الباقي للعميل: ' + fmt((+S.rcv || 0) - t.total) : ''; } })),
@@ -314,8 +315,8 @@ async function drawReceipt(o, copy) {
     if (it.note) { t('↳ ' + it.note, '400 18px Cairo', 'right', R - 10, y + 18); y += 26; }
   }
   dash();
-  kv('المجموع', num(o.sub)); if (+o.disc) kv('الخصم', '-' + num(o.disc)); kv('ضريبة ق.م ' + (c.vat || 0) + '%' + (c.vat_incl !== false ? ' (شاملة)' : ''), num(o.vat));
-  y += 4; x.fillRect(L, y, W - 48, 3); y += 10; t('الإجمالي', '700 32px Cairo', 'right', R, y + 34); x.direction = 'ltr'; t(num(o.total) + ' EGP', '700 32px Cairo', 'left', L, y + 34); x.direction = 'rtl'; y += 50;
+  kv('المجموع', num(o.sub)); if (+o.disc) kv('الخصم', '-' + num(o.disc)); kv('ضريبة القيمة المضافة ' + (c.vat || 0) + '%' + (c.vat_incl !== false ? ' (شاملة)' : ''), num(o.vat));
+  y += 4; x.fillRect(L, y, W - 48, 3); y += 10; t(c.vat_incl !== false ? 'الإجمالي' : 'الإجمالي بالضريبة', '700 32px Cairo', 'right', R, y + 34); x.direction = 'ltr'; t(num(o.total) + ' EGP', '700 32px Cairo', 'left', L, y + 34); x.direction = 'rtl'; y += 50;
   kv('طريقة الدفع', PAY[o.method]); if (o.method === 'cash') { kv('المدفوع', num(o.received)); kv('الباقي', num(o.change_amt)); }
   if (o.status === 'void') { y += 6; t('*** فاتورة ملغاة ***', '700 26px Cairo', 'center', W / 2, y + 24); y += 36; }
   y += 8; x.fillRect(L, y, W - 48, 1); y += 16; t(c.footer || '', '400 21px Cairo', 'center', W / 2, y + 22); y += 34;
@@ -730,7 +731,7 @@ VIEWFN.staff = async () => {
   box.append(el('div', { class: 'head' }, el('h2', null, 'الموظفين والصلاحيات'), el('button', { class: 'btn', onclick: () => staffDlg(null) }, 'موظف جديد')),
     el('div', { class: 'notice' }, el('b', null, 'الموظف: '), 'يعمل طلبات ويطبع ويشوف طلباته بس. ', el('b', null, 'المدير: '), 'الشيفتات والخزنة والمخزون والمنيو والخصم والإلغاء. ', el('b', null, 'المالك: '), 'كل حاجة + التقارير والتكاليف والأرباح والموظفين.'),
     el('div', { class: 'card' }, table(['الاسم', 'اسم المستخدم', 'الدور', 'الحالة', ''], rows.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, el('span', { class: 'ltr' }, s.username)),
-      el('td', null, ROLE[s.role]), el('td', null, s.active ? el('span', { class: 'pill on' }, 'نشط') : el('span', { class: 'pill off' }, 'موقوف')),
+      el('td', null, roleName(s)), el('td', null, s.active ? el('span', { class: 'pill on' }, 'نشط') : el('span', { class: 'pill off' }, 'موقوف')),
       el('td', null, el('button', { class: 'btn o sm', onclick: () => staffDlg(s) }, 'تعديل')))))));
   return box;
 };
@@ -765,7 +766,7 @@ VIEWFN.settings = async () => {
   await refreshMe(); if (!S.me.is_admin) { S.view = defaultView(); return el('p', { class: 'notice bad' }, 'الإعدادات لعمر بس.'); } const c = S.settings;
   const inp = (k, extra) => el('input', Object.assign({ class: 'i', value: c[k] ?? '' }, extra || {}));
   const chk = k => el('input', { type: 'checkbox', checked: !!c[k] });
-  const F = { owner_email: inp('owner_email', { dir: 'ltr', type: 'email' }), mail_sale: chk('mail_sale'), mail_cash: chk('mail_cash'), mail_shift: chk('mail_shift'),
+  const F = { owner_email: inp('owner_email', { dir: 'ltr', type: 'email', readonly: true, disabled: true }), mail_sale: chk('mail_sale'), mail_cash: chk('mail_cash'), mail_shift: chk('mail_shift'),
     vat: inp('vat', { inputmode: 'decimal' }), vat_incl: chk('vat_incl'), inc_tax: inp('inc_tax', { inputmode: 'decimal' }), addr: inp('addr'), phone: inp('phone', { dir: 'ltr' }),
     tax_no: inp('tax_no', { dir: 'ltr' }), footer: inp('footer'), copies: inp('copies', { type: 'number', min: 1, max: 3 }), idle_min: inp('idle_min', { type: 'number', min: 2, max: 120 }) };
   const key = el('input', { class: 'i', dir: 'ltr', type: 'password', placeholder: S.mailReady ? 'المفتاح متسجل ✓ (اكتب جديد لو عايز تغيّره)' : 're_...' });
@@ -777,14 +778,15 @@ VIEWFN.settings = async () => {
   });
   return el('div', { class: 'grid' }, el('h2', null, 'الإعدادات'),
     el('div', { class: 'g2' },
-      el('div', { class: 'card grid' }, el('h3', null, 'تقارير المالك على الإيميل'), el('label', { class: 'f' }, 'إيميل المالك', F.owner_email),
+      el('div', { class: 'card grid' }, el('h3', null, 'تقارير المالك على الإيميل'), el('label', { class: 'f' }, 'التقارير بتتبعت على الإيميل ده بس', F.owner_email),
         el('label', { class: 'c' }, F.mail_sale, 'إيميل مع كل عملية بيع'), el('label', { class: 'c' }, F.mail_cash, 'إيميل مع كل مصروف أو سحب أو إلغاء'), el('label', { class: 'c' }, F.mail_shift, 'إيميل تقفيل كل شيفت'),
         el('p', { class: 'small muted', style: 'margin:0' }, 'تقرير اليوم بيتبعت دايمًا، والأسبوعي مع تقفيل الجمعة، والشهري آخر يوم في الشهر.')),
       el('div', { class: 'card grid' }, el('h3', null, 'الضرائب'), el('div', { class: 'row' }, el('label', { class: 'f' }, 'ضريبة القيمة المضافة %', F.vat), el('label', { class: 'f' }, 'ضريبة الدخل التقديرية %', F.inc_tax)),
         el('label', { class: 'c' }, F.vat_incl, 'أسعار المنيو شاملة الضريبة'), el('p', { class: 'small muted', style: 'margin:0' }, 'ضريبة الدخل بتتحسب تقديريًا على ربح التشغيل للمتابعة بس، والإقرار الرسمي مع المحاسب.')),
       el('div', { class: 'card grid' }, el('h3', null, 'الفاتورة والطباعة'), el('label', { class: 'f' }, 'العنوان', F.addr), el('div', { class: 'row' }, el('label', { class: 'f' }, 'التليفون', F.phone), el('label', { class: 'f' }, 'رقم التسجيل الضريبي', F.tax_no)),
-        el('label', { class: 'f' }, 'جملة آخر الفاتورة', F.footer), el('div', { class: 'row' }, el('label', { class: 'f' }, 'عدد النسخ', F.copies), el('label', { class: 'f' }, 'خروج تلقائي بعد (دقيقة)', F.idle_min)),
-        el('button', { class: 'btn o sm', onclick: () => printOrder({ no: 'TEST-001', created_at: new Date().toISOString(), cashier: S.me.name, shift_type: 'm', items: [{ name: 'كابتشينو', price: 110, qty: 2, note: 'بدون سكر' }, { name: 'سان سيباستيان تشيز كيك', price: 150, qty: 1 }], sub: 370, disc: 0, vat: 45.44, total: 370, method: 'cash', received: 400, change_amt: 30 }) }, 'طباعة تجريبية')),
+        el('label', { class: 'f' }, 'جملة آخر الفاتورة', F.footer), el('div', { class: 'row' }, el('label', { class: 'f' }, 'عدد النسخ', F.copies), el('label', { class: 'f' }, 'الخروج التلقائي بعد (دقيقة)', F.idle_min)),
+        el('button', { class: 'btn o sm', onclick: () => printOrder({ no: 'TEST-001', created_at: new Date().toISOString(), cashier: S.me.name, shift_type: 'm', items: [{ name: 'كابتشينو', price: 110, qty: 2, note: 'بدون سكر' }, { name: 'سان سيباستيان تشيز كيك', price: 150, qty: 1 }], sub: 370, disc: 0, vat: 51.8, total: 421.8, method: 'cash', received: 450, change_amt: 28.2 }) }, 'طباعة تجريبية'),
+        el('p', { class: 'small muted', style: 'margin:0' }, 'عشان الفاتورة تطبع على طول من غير شاشة المعاينة: شغّل السيستم على جهاز الكاشير من اختصار Katf POS على سطح المكتب (فيه وضع الطباعة المباشرة)، واتأكد إن طابعة الفواتير هي الطابعة الافتراضية في ويندوز.')),
       el('div', { class: 'card grid' }, el('h3', null, 'مفتاح إرسال الإيميل (Resend)'),
         el('p', { class: 'small muted', style: 'margin:0' }, 'اعمل حساب مجاني على resend.com بنفس إيميل المالك، وخد API Key وحطه هنا. المفتاح بيتحفظ على السيرفر ومش بيظهر لأي حد.'),
         el('label', { class: 'f' }, 'API Key', key), el('label', { class: 'f' }, 'اسم المُرسل (اختياري)', from),
