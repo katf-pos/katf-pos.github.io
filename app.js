@@ -30,6 +30,10 @@ function num(n, d = 2) { return (Math.round((+n || 0) * 10 ** d) / 10 ** d).toLo
 function tm(ts) { if (!ts) return '—'; const d = new Date(ts); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
 function dt(ts) { if (!ts) return '—'; const d = new Date(ts); return ymd(d) + ' ' + tm(ts); }
 const PAY = { cash: 'كاش', instapay: 'إنستاباي', visa: 'فيزا', wallet: 'محفظة إلكترونية' };
+const PAYN = Object.assign({ split: 'كاش + فيزا' }, PAY);
+const PAYB = Object.assign({}, PAY, { split: 'كاش + فيزا' });
+const vinDef = () => S.settings.vat_incl !== false;
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D' || e.code === 'KeyD')) { if (window._posVin) { e.preventDefault(); window._posVin(); } } });
 const ROLE = { staff: 'موظف', manager: 'مدير', owner: 'المالك' };
 const roleName = p => p && p.is_admin ? 'المطور' : ROLE[p && p.role] || '';
 const SH = { m: 'الصباحي (8ص–4م)', e: 'المسائي (4م–1ص)' };
@@ -42,7 +46,7 @@ const ACT = { login: 'دخول', logout: 'خروج', setup: 'تجهيز النظ
   settings: 'تعديل الإعدادات', mail_key: 'مفتاح الإيميل', reprint: 'إعادة طباعة', drawer: 'فتح الدرج', tab_remove: 'شيل صنف من حساب مفتوح' };
 
 const S = { me: null, settings: {}, shift: null, biz: null, dayClosed: false, mailReady: false, products: [], view: 'pos',
-  cart: [], cat: '', q: '', disc: { t: 'amt', v: 0, appr: null }, pay: 'cash', rcv: '', tab: null, tabs: [], lastAct: Date.now(), busy: false };
+  cart: [], cat: '', q: '', disc: { t: 'amt', v: 0, appr: null }, pay: 'cash', rcv: '', split: '', cust: '', vin: null, tab: null, tabs: [], lastAct: Date.now(), busy: false };
 const can = r => S.me && (r === 'staff' || (r === 'manager' && ['manager', 'owner'].includes(S.me.role)) || (r === 'owner' && S.me.role === 'owner'));
 
 function toast(msg, bad) { const d = el('div', { class: bad ? 'bad' : '' }, msg); $('#toast').append(d); setTimeout(() => d.remove(), bad ? 7000 : 3500); }
@@ -214,7 +218,8 @@ function cartTotals() {
   const sub = S.cart.reduce((s, l) => s + l.price * l.qty, 0);
   let disc = 0; if (S.disc.v > 0) disc = S.disc.t === 'pct' ? Math.round(sub * Math.min(S.disc.v, 100)) / 100 : Math.min(S.disc.v, sub);
   const vr = +S.settings.vat || 0; let vat, total;
-  if (S.settings.vat_incl !== false) { total = sub - disc; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round((sub - disc) * vr) / 100; total = sub - disc + vat; }
+  if (S.vin == null) S.vin = vinDef();
+  if (S.vin) { total = sub - disc; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round((sub - disc) * vr) / 100; total = sub - disc + vat; }
   return { sub, disc, vat, total };
 }
 VIEWFN.pos = async () => {
@@ -239,12 +244,20 @@ VIEWFN.pos = async () => {
     }
     drawList(); cart();
   };
+  let tabRedraw = null;
+  const vinBtn = () => el('button', { class: 'btn o sm vinb', 'aria-pressed': String(!!S.vin), title: 'اختصار: Ctrl + D', onclick: () => window._posVin() }, S.vin ? '✓ السعر شامل الضريبة' : 'السعر شامل الضريبة · Ctrl+D');
+  window._posVin = () => { if (!wrap.isConnected) { window._posVin = null; return; } S.vin = !(S.vin == null ? vinDef() : S.vin); if (tabRedraw && tabRedraw()) return; cart(); toast(S.vin ? 'السعر بقى شامل الضريبة' : 'الضريبة بتتضاف على السعر'); };
+  const payBtns = (cur, set) => el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAYB).map(([k, v]) => el('button', { 'aria-pressed': String(cur === k), onclick: () => set(k) }, v)));
+  const splitBox = (total, val, set) => { const c = +val || 0, ok = c > 0 && c < total; return el('div', { style: 'margin-top:10px' },
+    el('div', { class: 'row' }, el('label', { class: 'f', style: 'flex:1' }, 'المبلغ الكاش', el('input', { class: 'i', inputmode: 'decimal', value: val, placeholder: '0', onchange: e => set(e.target.value.replace(/[^\d.]/g, '')) })),
+      el('label', { class: 'f', style: 'flex:1' }, 'المبلغ على الفيزا', el('input', { class: 'i b', readonly: true, tabindex: -1, style: 'background:#f6f4ee', value: ok ? num(Math.round((total - c) * 100) / 100) : '—' }))),
+    el('div', { class: 'small ' + (ok || !val ? 'muted' : 'red'), style: 'margin-top:4px' }, ok || !val ? 'اكتب الكاش والباقي بيتحسب فيزا تلقائي' : 'الكاش لازم يكون أكبر من صفر وأقل من ' + fmt(total))); };
   const addToCart = p => { const l = S.cart.find(x => x.pid === p.id && !x.note); if (l) l.qty++; else S.cart.push({ pid: p.id, name: p.name, price: +p.price, qty: 1, note: '' }); cart(); };
   const cart = () => {
     const t = cartTotals(); const sh = S.shift;
     const rcvN = +S.rcv || 0;
     right.replaceChildren(el('div', { class: 'card' },
-      el('div', { class: 'head' }, el('h3', { style: 'margin:0' }, S.tab ? 'إضافة على ' + S.tab.label : 'الطلب الحالي'), (S.cart.length || S.tab) ? el('button', { class: 'btn o sm', onclick: () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; cart(); } }, S.tab ? 'رجوع' : 'مسح') : null),
+      el('div', { class: 'head' }, el('h3', { style: 'margin:0' }, S.tab ? 'إضافة على ' + S.tab.label : 'الطلب الحالي'), (S.cart.length || S.tab) ? el('button', { class: 'btn o sm', onclick: () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.split = ''; S.cust = ''; S.vin = null; cart(); } }, S.tab ? 'رجوع' : 'مسح') : null),
       S.tab ? el('p', { class: 'notice', style: 'margin:0' }, 'اختار الأصناف الجديدة من المنيو ودوس "إضافة على الحساب". الدفع بيكون من الحساب نفسه.') : null,
       S.cart.length ? S.cart.map((l, i) => el('div', { class: 'line' },
         el('div', null, el('div', { class: 'b' }, l.name), el('div', { class: 'small muted' }, fmt(l.price), l.note ? ' · ' + l.note : ''),
@@ -254,10 +267,13 @@ VIEWFN.pos = async () => {
       el('div', { style: 'margin-top:8px' },
         el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(t.sub))),
         el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !S.cart.length, onclick: discDlg }, S.disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: t.disc ? 'red' : '' }, t.disc ? '−' + fmt(t.disc) : '—')),
-        el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.settings.vat_incl !== false ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
-        el('div', { class: 'tot big' }, el('span', null, S.settings.vat_incl !== false ? 'الإجمالي' : 'الإجمالي شامل الضريبة'), el('span', null, fmt(t.total)))),
+        el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.vin ? ' (شاملة)' : '')), el('span', null, fmt(t.vat))),
+        S.tab ? null : el('div', { style: 'margin:4px 0' }, vinBtn()),
+        el('div', { class: 'tot big' }, el('span', null, S.vin ? 'الإجمالي' : 'الإجمالي شامل الضريبة'), el('span', null, fmt(t.total)))),
+      S.tab ? null : el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل (اختياري)', el('input', { class: 'i', value: S.cust, maxlength: 60, placeholder: 'مثلاً: أستاذ محمد', oninput: e => { S.cust = e.target.value; } })),
       S.tab ? el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => addToTab(e.currentTarget) }, 'إضافة على الحساب') : null,
-      S.tab ? null : el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAY).map(([k, v]) => el('button', { 'aria-pressed': String(S.pay === k), onclick: () => { S.pay = k; cart(); } }, v))),
+      S.tab ? null : payBtns(S.pay, k => { S.pay = k; cart(); }),
+      !S.tab && S.pay === 'split' ? splitBox(t.total, S.split, v => { S.split = v; cart(); }) : null,
       !S.tab && S.pay === 'cash' ? el('div', { style: 'margin-top:10px' },
         el('label', { class: 'f' }, 'المدفوع من العميل', el('input', { class: 'i', inputmode: 'decimal', value: S.rcv, placeholder: num(t.total), oninput: e => { S.rcv = e.target.value.replace(/[^\d.]/g, ''); const c = $('#chg'); if (c) c.textContent = (+S.rcv || 0) >= t.total ? 'الباقي للعميل: ' + fmt((+S.rcv || 0) - t.total) : ''; } })),
         el('div', { class: 'quick', style: 'margin-top:6px' }, [...new Set([t.total, Math.ceil(t.total / 50) * 50, Math.ceil(t.total / 100) * 100, Math.ceil(t.total / 200) * 200])].filter(v => v > 0).map(v => el('button', { onclick: () => { S.rcv = String(v); cart(); } }, num(v)))),
@@ -266,7 +282,7 @@ VIEWFN.pos = async () => {
       S.tab ? null : el('button', { class: 'btn o big', style: 'margin-top:8px', disabled: !S.cart.length || !sh || S.disc.v > 0, title: S.disc.v > 0 ? 'الخصم بيتعمل وقت الدفع' : '', onclick: () => openTabDlg() }, 'حساب مفتوح · يدفع بعدين'),
       can('manager') ? null : el('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'الخصم والإلغاء محتاجين موافقة مدير')));
   };
-  const resetCart = () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.pay = 'cash'; };
+  const resetCart = () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.pay = 'cash'; S.split = ''; S.cust = ''; S.vin = null; };
   const items = () => S.cart.map(l => ({ pid: l.pid, qty: l.qty, note: l.note }));
   const withVat = sub => { const vr = +S.settings.vat || 0; return S.settings.vat_incl !== false ? +sub : Math.round(sub * (100 + vr)) / 100; };
   const reloadTabs = async () => { try { S.tabs = await rpc('tab_list') || []; } catch (e) { console.warn(e); } const st = $('#tabsStrip'); if (st) st.replaceWith(tabsStrip()); };
@@ -306,13 +322,13 @@ VIEWFN.pos = async () => {
   }
   function tabDlg(t) {
     const pick = Object.fromEntries(t.items.map(i => [i.id, i.qty]));
-    let pay = 'cash', rcv = '', disc = { t: 'amt', v: 0, appr: null };
+    let pay = 'cash', rcv = '', split = '', disc = { t: 'amt', v: 0, appr: null }; S.vin = vinDef();
     const body = el('div');
     const calc = () => {
       const sub = t.items.reduce((s, i) => s + i.price * (pick[i.id] || 0), 0);
       let d = 0; if (disc.v > 0) d = disc.t === 'pct' ? Math.round(sub * Math.min(disc.v, 100)) / 100 : Math.min(disc.v, sub);
       const vr = +S.settings.vat || 0; let vat, total;
-      if (S.settings.vat_incl !== false) { total = sub - d; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round((sub - d) * vr) / 100; total = sub - d + vat; }
+      if (S.vin) { total = sub - d; vat = Math.round(total * vr / (100 + vr) * 100) / 100; } else { vat = Math.round((sub - d) * vr) / 100; total = sub - d + vat; }
       return { sub, d, vat, total };
     };
     const draw = () => {
@@ -326,18 +342,21 @@ VIEWFN.pos = async () => {
         el('div', { style: 'margin-top:8px' },
           el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(c.sub))),
           el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !c.sub, onclick: async () => { const r = await tabDisc(disc); if (r) { disc = r; draw(); } } }, disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: c.d ? 'red' : '' }, c.d ? '−' + fmt(c.d) : '—')),
-          el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%'), el('span', null, fmt(c.vat))),
+          el('div', { class: 'tot muted small' }, el('span', null, 'ضريبة القيمة المضافة ' + (S.settings.vat || 0) + '%' + (S.vin ? ' (شاملة)' : '')), el('span', null, fmt(c.vat))),
+          el('div', { style: 'margin:4px 0' }, vinBtn()),
           el('div', { class: 'tot big' }, el('span', null, all ? 'إجمالي الحساب' : 'المطلوب دلوقتي'), el('span', null, fmt(c.total)))),
-        el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAY).map(([k, v]) => el('button', { 'aria-pressed': String(pay === k), onclick: () => { pay = k; draw(); } }, v))),
+        payBtns(pay, k => { pay = k; draw(); }),
+        pay === 'split' ? splitBox(c.total, split, v => { split = v; draw(); }) : null,
         pay === 'cash' ? el('div', { style: 'margin-top:8px' }, el('label', { class: 'f' }, 'المدفوع من العميل', el('input', { class: 'i', inputmode: 'decimal', value: rcv, placeholder: num(c.total), onchange: e => { rcv = e.target.value.replace(/[^\d.]/g, ''); draw(); } })),
           (+rcv || 0) >= c.total && c.total ? el('div', { class: 'b green', style: 'margin-top:6px' }, 'الباقي للعميل: ' + fmt((+rcv || 0) - c.total)) : null) : null,
         el('div', { class: 'acts' },
           el('button', { class: 'btn g', disabled: !c.sub || !S.shift, onclick: e => act(e.currentTarget, async () => {
             if (pay === 'cash' && rcv && +rcv < c.total) throw new Error('المبلغ المدفوع أقل من المطلوب');
+            if (pay === 'split' && !(+split > 0 && +split < c.total)) throw new Error('اكتب المبلغ الكاش (أقل من الإجمالي) والباقي هيبقى فيزا');
             const lines = t.items.filter(i => pick[i.id] > 0).map(i => ({ id: i.id, qty: pick[i.id] }));
-            const o = await rpc('tab_pay', { p_tab: t.id, p: { method: pay, received: pay === 'cash' ? (+rcv || c.total) : null, disc_type: disc.t, disc_value: disc.v || 0,
+            const o = await rpc('tab_pay', { p_tab: t.id, p: { method: pay, received: pay === 'cash' ? (+rcv || c.total) : null, pay_cash: pay === 'split' ? +split : null, vat_incl: !!S.vin, customer: t.name || null, disc_type: disc.t, disc_value: disc.v || 0,
               approver_user: disc.appr && disc.appr.user, approver_pw: disc.appr && disc.appr.pw, lines: all ? null : lines } });
-            ov.remove(); printOrder(o, false, { barista: false }); await reloadTabs();
+            ov.remove(); tabRedraw = null; S.vin = null; printOrder(o, false, { barista: false }); await reloadTabs();
             toast(o.tab_closed ? 'اتقفل حساب ' + o.tab_label : 'اتدفع جزء من ' + o.tab_label + '، والباقي لسه مفتوح');
             if (!o.tab_closed) { const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); }
           }) }, all ? 'ادفع الحساب كله واطبع' : 'ادفع المختار واطبع'),
@@ -347,6 +366,7 @@ VIEWFN.pos = async () => {
           el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع')));
     };
     const ov = modal([el('h3', null, t.label + ' · ' + fmt(withVat(t.total)) + (S.settings.vat_incl !== false ? '' : ' شامل الضريبة')), body], true); draw();
+    tabRedraw = () => { if (!ov.isConnected) { tabRedraw = null; S.vin = null; return false; } draw(); return true; };
   }
   async function tabDisc(cur) {
     return new Promise(res => {
@@ -409,12 +429,13 @@ VIEWFN.pos = async () => {
   const checkout = btn => act(btn, async () => {
     const t = cartTotals();
     if (S.pay === 'cash' && S.rcv && +S.rcv < t.total) throw new Error('المبلغ المدفوع أقل من الإجمالي');
+    if (S.pay === 'split' && !(+S.split > 0 && +S.split < t.total)) throw new Error('اكتب المبلغ الكاش (أقل من الإجمالي) والباقي هيبقى فيزا');
     const o = await rpc('create_order', { p: { items: S.cart.map(l => ({ pid: l.pid, qty: l.qty, note: l.note })), method: S.pay,
-      received: S.pay === 'cash' ? (+S.rcv || t.total) : null, disc_type: S.disc.t, disc_value: S.disc.v || 0,
+      received: S.pay === 'cash' ? (+S.rcv || t.total) : null, pay_cash: S.pay === 'split' ? +S.split : null, vat_incl: !!S.vin, customer: S.cust.trim() || null, disc_type: S.disc.t, disc_value: S.disc.v || 0,
       approver_user: S.disc.appr && S.disc.appr.user, approver_pw: S.disc.appr && S.disc.appr.pw } });
-    S.cart = []; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.pay = 'cash'; cart();
+    resetCart(); cart();
     printOrder(o);
-    const ov = modal([el('h3', null, 'تم الطلب ' + o.no), el('div', { class: 'kpis' }, kpi('الإجمالي', fmt(o.total), true), o.method === 'cash' ? kpi('الباقي للعميل', fmt(o.change_amt)) : kpi('طريقة الدفع', PAY[o.method])),
+    const ov = modal([el('h3', null, 'تم الطلب ' + o.no), el('div', { class: 'kpis' }, kpi('الإجمالي', fmt(o.total), true), o.method === 'cash' ? kpi('الباقي للعميل', fmt(o.change_amt)) : o.method === 'split' ? kpi('كاش + فيزا', fmt(o.pay_cash) + ' + ' + fmt(o.pay_card)) : kpi('طريقة الدفع', PAYN[o.method])),
       el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: () => ov.remove() }, 'طلب جديد'), el('button', { class: 'btn o', onclick: () => printOrder(o, true) }, 'إعادة الطباعة'))]);
     setTimeout(() => { if (ov.isConnected) ov.remove(); }, 8000);
   });
@@ -439,7 +460,7 @@ async function drawReceipt(o, copy) {
   t(copy, '700 26px Cairo', 'center', W / 2, y + 24); y += 40;
   const kv = (k, v) => { t(k, '400 22px Cairo', 'right', R, y + 22); x.direction = 'ltr'; t(v, '400 22px Cairo', 'left', L, y + 22); x.direction = 'rtl'; y += 32; };
   if (o.tab_label) { t(o.tab_label, '700 30px Cairo', 'center', W / 2, y + 30); y += 46; }
-  if (!o.bill) kv('رقم الفاتورة', o.no); kv('التاريخ', dt(o.created_at)); kv('الكاشير', o.cashier || ''); kv('الشيفت', SHS[o.shift_type] || '');
+  if (!o.bill) kv('رقم الفاتورة', o.no); if (o.customer) kv('العميل', o.customer); kv('التاريخ', dt(o.created_at)); kv('الكاشير', o.cashier || ''); kv('الشيفت', SHS[o.shift_type] || '');
   const dash = () => { y += 4; x.setLineDash([6, 5]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.lineWidth = 2; x.stroke(); x.setLineDash([]); y += 14; };
   dash();
   t('الصنف', '700 22px Cairo', 'right', R, y + 22); t('الكمية', '700 22px Cairo', 'center', W / 2 - 40, y + 22); x.direction = 'ltr'; t('القيمة', '700 22px Cairo', 'left', L, y + 22); x.direction = 'rtl'; y += 34;
@@ -449,9 +470,11 @@ async function drawReceipt(o, copy) {
     if (it.note) { t('↳ ' + it.note, '400 18px Cairo', 'right', R - 10, y + 18); y += 26; }
   }
   dash();
-  kv('المجموع', num(o.sub)); if (+o.disc) kv('الخصم', '-' + num(o.disc)); kv('ضريبة القيمة المضافة ' + (c.vat || 0) + '%' + (c.vat_incl !== false ? ' (شاملة)' : ''), num(o.vat));
-  y += 4; x.fillRect(L, y, W - 48, 3); y += 10; t(c.vat_incl !== false ? 'الإجمالي' : 'الإجمالي بالضريبة', '700 32px Cairo', 'right', R, y + 34); x.direction = 'ltr'; t(num(o.total) + ' EGP', '700 32px Cairo', 'left', L, y + 34); x.direction = 'rtl'; y += 50;
-  if (!o.bill) kv('طريقة الدفع', PAY[o.method]); if (o.method === 'cash') { kv('المدفوع', num(o.received)); kv('الباقي', num(o.change_amt)); }
+  const inc = o.vat_incl != null ? !!o.vat_incl : c.vat_incl !== false;
+  kv('المجموع', num(o.sub)); if (+o.disc) kv('الخصم', '-' + num(o.disc)); kv('ضريبة القيمة المضافة ' + (c.vat || 0) + '%' + (inc ? ' (شاملة)' : ''), num(o.vat));
+  y += 4; x.fillRect(L, y, W - 48, 3); y += 10; t(inc ? 'الإجمالي شامل الضريبة' : 'الإجمالي بالضريبة', '700 32px Cairo', 'right', R, y + 34); x.direction = 'ltr'; t(num(o.total) + ' EGP', '700 32px Cairo', 'left', L, y + 34); x.direction = 'rtl'; y += 50;
+  if (!o.bill) kv('طريقة الدفع', PAYN[o.method]); if (o.method === 'cash') { kv('المدفوع', num(o.received)); kv('الباقي', num(o.change_amt)); }
+  if (o.method === 'split') { kv('مدفوع كاش', num(o.pay_cash)); kv('مدفوع فيزا', num(o.pay_card)); if (+o.change_amt) kv('الباقي', num(o.change_amt)); }
   if (o.status === 'void') { y += 6; t('*** فاتورة ملغاة ***', '700 26px Cairo', 'center', W / 2, y + 24); y += 36; }
   y += 8; x.fillRect(L, y, W - 48, 1); y += 16; t(c.footer || '', '400 21px Cairo', 'center', W / 2, y + 22); y += 34;
   x.direction = 'ltr'; x.letterSpacing = '6px'; t('KATF · SPECIALTY CAFÉ', '500 13px Montserrat', 'center', W / 2, y + 14); x.letterSpacing = '0px'; y += 40;
@@ -469,6 +492,7 @@ async function drawTicket(o) {
   t(o.extra ? 'طلب إضافي · للباريستا' : 'طلب للباريستا', '700 34px Cairo', 'center', W / 2, y + 36); y += 54;
   x.fillRect(L, y, W - 48, 3); y += 12;
   t(o.tab_label || ('طلب ' + (o.no || '')), '700 40px Cairo', 'center', W / 2, y + 42); y += 58;
+  if (o.customer && !o.tab_label) { t(o.customer, '700 28px Cairo', 'center', W / 2, y + 28); y += 40; }
   t(tm(o.created_at || new Date().toISOString()) + ' · ' + (o.cashier || (S.me && S.me.name) || ''), '400 22px Cairo', 'center', W / 2, y + 22); y += 38;
   x.setLineDash([6, 5]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.lineWidth = 2; x.stroke(); x.setLineDash([]); y += 14;
   for (const it of o.items) {
@@ -484,7 +508,7 @@ async function printTicket(o) { try { await printCanvases([await drawTicket(o)])
 async function printOrder(o, reprint, opt) {
   try {
     const cvs = [await drawReceipt(o, 'نسخة العميل')];
-    if (o.method === 'visa') cvs.push(await drawReceipt(o, 'نسخة المحل'));
+    if (o.method === 'visa' || o.method === 'split') cvs.push(await drawReceipt(o, 'نسخة المحل'));
     if (!reprint && !(opt && opt.barista === false)) cvs.push(await drawTicket(o));
     await printCanvases(cvs);
     if (reprint) rpc('log_event', { p_action: 'reprint', p_details: { no: o.no } }).catch(() => {});
@@ -507,7 +531,7 @@ VIEWFN.orders = async () => {
       el('div', { class: 'kpis' }, kpi('عدد الطلبات', paid.length), kpi('إجمالي المبيعات', fmt(paid.reduce((s, r) => s + +r.total, 0)), true),
         kpi('ملغاة', rows.length - paid.length)),
       el('div', { class: 'card' }, table(['الرقم', 'الوقت', 'الكاشير', 'الدفع', 'الإجمالي', 'الحالة', ''], rows.map(r => el('tr', null,
-        el('td', { class: 'b' }, el('span', { class: 'ltr' }, r.no), r.tab_label ? el('div', { class: 'small muted' }, r.tab_label) : null), el('td', null, tm(r.created_at)), el('td', null, nm[r.created_by] || '—'), el('td', null, PAY[r.method]),
+        el('td', { class: 'b' }, el('span', { class: 'ltr' }, r.no), r.tab_label ? el('div', { class: 'small muted' }, r.tab_label) : null), el('td', null, tm(r.created_at)), el('td', null, nm[r.created_by] || '—'), el('td', null, PAYN[r.method]),
         el('td', { class: 'b' }, fmt(r.total), +r.disc ? el('div', { class: 'small red' }, 'خصم ' + fmt(r.disc)) : null),
         el('td', null, r.status === 'paid' ? el('span', { class: 'pill on' }, 'مدفوعة') : el('span', { class: 'pill off', title: r.void_reason || '' }, 'ملغاة')),
         el('td', null, el('div', { class: 'row' },

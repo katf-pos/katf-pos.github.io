@@ -100,7 +100,8 @@ input.i:focus,select.i:focus,textarea.i:focus{outline:2px solid var(--gold-d);ou
 .line{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
 .qty{display:flex;align-items:center;gap:4px}.qty button{width:32px;height:32px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:700}
 div.tot{display:flex;justify-content:space-between;padding:3px 0}div.tot.big{font-size:22px;font-weight:700;color:var(--olive-d);border-top:2px solid var(--olive-d);padding-top:8px;margin-top:4px}
-.pays{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pays{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.vinb[aria-pressed="true"]{background:var(--gold);border-color:var(--gold-d);color:var(--olive-d)}
 .pays button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 4px;cursor:pointer;font-weight:700;font-size:13px;min-height:46px}
 .pays button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold-d);color:var(--olive-d)}
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:4px 10px;cursor:pointer;min-height:34px}
