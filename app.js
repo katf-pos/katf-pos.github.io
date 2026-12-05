@@ -279,7 +279,8 @@ VIEWFN.pos = async () => {
         : el('div', { class: 'small muted' }, 'مفيش حسابات مفتوحة. اعمل الطلب ودوس "حساب مفتوح" لو العميل هيدفع بعدين.'));
   }
   const addToTab = btn => act(btn, async () => {
-    const r = await rpc('tab_add', { p_tab: S.tab.id, p_items: items() }); resetCart(); cart(); await reloadTabs(); toast('اتضاف على ' + r.label);
+    const lines = S.cart.map(l => ({ name: l.name, qty: l.qty, note: l.note }));
+    const r = await rpc('tab_add', { p_tab: S.tab.id, p_items: items() }); printTicket({ tab_label: r.label, items: lines, extra: true }); resetCart(); cart(); await reloadTabs(); toast('اتضاف على ' + r.label);
   });
   function openTabDlg() {
     let kind = 'table', no = null;
@@ -298,8 +299,9 @@ VIEWFN.pos = async () => {
       el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
         if (kind === 'table' && !no) throw new Error('اختار رقم الطربيزة');
         if (kind === 'takeaway' && !name.value.trim()) throw new Error('اكتب اسم العميل عشان تعرفه وقت الحساب');
+        const lines = S.cart.map(l => ({ name: l.name, qty: l.qty, note: l.note }));
         const r = await rpc('tab_open', { p_kind: kind, p_table: no, p_name: name.value.trim(), p_items: items() });
-        resetCart(); ov.remove(); cart(); await reloadTabs(); toast('اتفتح حساب ' + r.label);
+        printTicket({ tab_label: r.label, items: lines }); resetCart(); ov.remove(); cart(); await reloadTabs(); toast('اتفتح حساب ' + r.label);
       }) }, 'فتح الحساب'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
   }
   function tabDlg(t) {
@@ -317,11 +319,10 @@ VIEWFN.pos = async () => {
       const c = calc(); const all = t.items.every(i => pick[i.id] === i.qty);
       body.replaceChildren(
         el('div', { class: 'row', style: 'justify-content:space-between' }, el('span', { class: 'small muted' }, 'اختار الكمية اللي هتتدفع من كل صنف. عشان تقسّم الحساب، قلّل الكميات.'),
-          el('button', { class: 'btn o sm', onclick: () => { t.items.forEach(i => pick[i.id] = all ? 0 : i.qty); draw(); } }, all ? 'شيل الكل' : 'اختار الكل')),
-        table(['الصنف', 'السعر', 'على الحساب', 'هيتدفع دلوقتي', ''], t.items.map(i => el('tr', null,
+          el('button', { class: 'btn o sm', onclick: () => { t.items.forEach(i => pick[i.id] = all ? 0 : i.qty); draw(); } }, all ? 'إلغاء الاختيار' : 'اختار الكل')),
+        table(['الصنف', 'السعر', 'على الحساب', 'هيتدفع دلوقتي'], t.items.map(i => el('tr', null,
           el('td', { class: 'b' }, i.name, i.note ? el('div', { class: 'small muted' }, i.note) : null), el('td', null, num(i.price)), el('td', null, i.qty),
-          el('td', null, el('div', { class: 'qty' }, el('button', { onclick: () => { pick[i.id] = Math.max(0, (pick[i.id] || 0) - 1); draw(); } }, '−'), el('span', { class: 'b' }, pick[i.id] || 0), el('button', { onclick: () => { pick[i.id] = Math.min(i.qty, (pick[i.id] || 0) + 1); draw(); } }, '+'))),
-          el('td', null, el('button', { class: 'btn r sm', title: 'شيل من الحساب', onclick: () => removeItem(t, i) }, 'شيل'))))),
+          el('td', null, el('div', { class: 'qty' }, el('button', { onclick: () => { pick[i.id] = Math.max(0, (pick[i.id] || 0) - 1); draw(); } }, '−'), el('span', { class: 'b' }, pick[i.id] || 0), el('button', { onclick: () => { pick[i.id] = Math.min(i.qty, (pick[i.id] || 0) + 1); draw(); } }, '+')))))),
         el('div', { style: 'margin-top:8px' },
           el('div', { class: 'tot' }, el('span', null, 'المجموع'), el('span', null, fmt(c.sub))),
           el('div', { class: 'tot' }, el('span', null, 'الخصم ', el('button', { class: 'btn o sm', disabled: !c.sub, onclick: async () => { const r = await tabDisc(disc); if (r) { disc = r; draw(); } } }, disc.v ? 'تعديل' : 'إضافة خصم')), el('span', { class: c.d ? 'red' : '' }, c.d ? '−' + fmt(c.d) : '—')),
@@ -336,7 +337,7 @@ VIEWFN.pos = async () => {
             const lines = t.items.filter(i => pick[i.id] > 0).map(i => ({ id: i.id, qty: pick[i.id] }));
             const o = await rpc('tab_pay', { p_tab: t.id, p: { method: pay, received: pay === 'cash' ? (+rcv || c.total) : null, disc_type: disc.t, disc_value: disc.v || 0,
               approver_user: disc.appr && disc.appr.user, approver_pw: disc.appr && disc.appr.pw, lines: all ? null : lines } });
-            ov.remove(); printOrder(o); await reloadTabs();
+            ov.remove(); printOrder(o, false, { barista: false }); await reloadTabs();
             toast(o.tab_closed ? 'اتقفل حساب ' + o.tab_label : 'اتدفع جزء من ' + o.tab_label + '، والباقي لسه مفتوح');
             if (!o.tab_closed) { const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); }
           }) }, all ? 'ادفع الحساب كله واطبع' : 'ادفع المختار واطبع'),
@@ -461,9 +462,30 @@ async function printCanvases(cvs) {
   await Promise.all([...pa.querySelectorAll('img')].map(i => i.decode().catch(() => {})));
   window.print();
 }
-async function printOrder(o, reprint) {
+async function drawTicket(o) {
+  await fontsReady(); const W = 576, cv = document.createElement('canvas'); cv.width = W; cv.height = 3000; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, 3000); x.fillStyle = '#000'; x.direction = 'rtl'; let y = 16; const R = W - 24, L = 24;
+  const t = (s, f, al, xx, yy) => { x.font = f; x.textAlign = al; x.fillText(s, xx, yy); };
+  t(o.extra ? 'طلب إضافي · للباريستا' : 'طلب للباريستا', '700 34px Cairo', 'center', W / 2, y + 36); y += 54;
+  x.fillRect(L, y, W - 48, 3); y += 12;
+  t(o.tab_label || ('طلب ' + (o.no || '')), '700 40px Cairo', 'center', W / 2, y + 42); y += 58;
+  t(tm(o.created_at || new Date().toISOString()) + ' · ' + (o.cashier || (S.me && S.me.name) || ''), '400 22px Cairo', 'center', W / 2, y + 22); y += 38;
+  x.setLineDash([6, 5]); x.beginPath(); x.moveTo(L, y); x.lineTo(R, y); x.lineWidth = 2; x.stroke(); x.setLineDash([]); y += 14;
+  for (const it of o.items) {
+    t(it.qty + ' ×', '700 34px Cairo', 'left', L, y + 36); x.direction = 'rtl';
+    x.font = '700 32px Cairo'; let name = it.name; while (x.measureText(name).width > W - 150 && name.length > 4) name = name.slice(0, -1);
+    t(name, '700 32px Cairo', 'right', R, y + 36); y += 48;
+    if (it.note) { t('↳ ' + it.note, '700 24px Cairo', 'right', R - 12, y + 24); y += 34; }
+  }
+  y += 6; x.fillRect(L, y, W - 48, 3); y += 30;
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y / 8) * 8; out.getContext('2d').drawImage(cv, 0, 0); return out;
+}
+async function printTicket(o) { try { await printCanvases([await drawTicket(o)]); } catch (e) { toast('الطباعة ما اشتغلتش: ' + errMsg(e), true); } }
+async function printOrder(o, reprint, opt) {
   try {
-    const n = Math.max(1, +S.settings.copies || 2); const cvs = [await drawReceipt(o, 'نسخة العميل')]; if (n > 1) cvs.push(await drawReceipt(o, 'نسخة المحل'));
+    const cvs = [await drawReceipt(o, 'نسخة العميل')];
+    if (o.method === 'visa') cvs.push(await drawReceipt(o, 'نسخة المحل'));
+    if (!reprint && !(opt && opt.barista === false)) cvs.push(await drawTicket(o));
     await printCanvases(cvs);
     if (reprint) rpc('log_event', { p_action: 'reprint', p_details: { no: o.no } }).catch(() => {});
   } catch (e) { toast('الطباعة ما اشتغلتش: ' + errMsg(e), true); }
@@ -920,7 +942,7 @@ VIEWFN.settings = async () => {
       el('div', { class: 'card grid' }, el('h3', null, 'الضرائب'), el('div', { class: 'row' }, el('label', { class: 'f' }, 'ضريبة القيمة المضافة %', F.vat), el('label', { class: 'f' }, 'ضريبة الدخل التقديرية %', F.inc_tax)),
         el('label', { class: 'c' }, F.vat_incl, 'أسعار المنيو شاملة الضريبة'), el('p', { class: 'small muted', style: 'margin:0' }, 'ضريبة الدخل بتتحسب تقديريًا على ربح التشغيل للمتابعة بس، والإقرار الرسمي مع المحاسب.')),
       el('div', { class: 'card grid' }, el('h3', null, 'الفاتورة والطباعة'), el('label', { class: 'f' }, 'العنوان', F.addr), el('div', { class: 'row' }, el('label', { class: 'f' }, 'التليفون', F.phone), el('label', { class: 'f' }, 'رقم التسجيل الضريبي', F.tax_no)),
-        el('label', { class: 'f' }, 'جملة آخر الفاتورة', F.footer), el('div', { class: 'row' }, el('label', { class: 'f' }, 'عدد النسخ', F.copies), el('label', { class: 'f' }, 'الخروج التلقائي بعد (دقيقة)', F.idle_min)),
+        el('label', { class: 'f' }, 'جملة آخر الفاتورة', F.footer), el('div', { class: 'row' }, el('label', { class: 'f' }, 'الخروج التلقائي بعد (دقيقة)', F.idle_min)),
         el('button', { class: 'btn o sm', onclick: () => printOrder({ no: 'TEST-001', created_at: new Date().toISOString(), cashier: S.me.name, shift_type: 'm', items: [{ name: 'كابتشينو', price: 110, qty: 2, note: 'بدون سكر' }, { name: 'سان سيباستيان تشيز كيك', price: 150, qty: 1 }], sub: 370, disc: 0, vat: 51.8, total: 421.8, method: 'cash', received: 450, change_amt: 28.2 }) }, 'طباعة تجريبية'),
         el('p', { class: 'small muted', style: 'margin:0' }, 'عشان الفاتورة تطبع على طول من غير شاشة المعاينة: شغّل السيستم على جهاز الكاشير من اختصار Katf POS على سطح المكتب (فيه وضع الطباعة المباشرة)، واتأكد إن طابعة الفواتير هي الطابعة الافتراضية في ويندوز.')),
       el('div', { class: 'card grid' }, el('h3', null, 'مفتاح إرسال الإيميل (Resend)'),
