@@ -269,7 +269,7 @@ VIEWFN.pos = async () => {
       el('p', { class: 'small muted' }, can('manager') ? 'هيتسجل الخصم باسمك.' : 'هيطلب موافقة المدير وقت تأكيد الطلب.'),
       el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: async () => {
         const val = Math.max(0, +v.value || 0); let appr = null;
-        if (val > 0 && !can('manager')) { appr = await approveDlg('الخصم محتاج موافقة مدير. هيتسجل في سجل الرقابة ويتبعت للمالك.'); if (!appr) return; }
+        if (val > 0 && !can('manager')) { appr = await approveDlg('الخصم محتاج موافقة مدير.'); if (!appr) return; }
         S.disc = { t: tSel.value, v: val, appr }; ov.remove(); cart();
       } }, 'تطبيق'), S.disc.v ? el('button', { class: 'btn o', onclick: () => { S.disc = { t: 'amt', v: 0, appr: null }; ov.remove(); cart(); } }, 'إلغاء الخصم') : null,
         el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
@@ -363,7 +363,7 @@ VIEWFN.orders = async () => {
 };
 function voidDlg(o, after) {
   const reason = el('input', { class: 'i', placeholder: 'مثلاً: العميل غيّر الطلب' }); const rs = el('input', { type: 'checkbox', checked: true });
-  const ov = modal([el('h3', null, 'إلغاء الفاتورة ' + o.no), el('p', { class: 'notice warn' }, 'القيمة: ' + fmt(o.total) + '. الإلغاء هيتسجل ويتبعت للمالك.'),
+  const ov = modal([el('h3', null, 'إلغاء الفاتورة ' + o.no), el('p', { class: 'notice warn' }, 'القيمة: ' + fmt(o.total) + '.'),
     el('label', { class: 'f' }, 'سبب الإلغاء', reason), el('label', { class: 'c', style: 'margin-top:10px' }, rs, 'رجّع الخامات للمخزون (الطلب ما اتعملش)'),
     el('div', { class: 'acts' }, el('button', { class: 'btn r', onclick: async e => {
       if (!reason.value.trim()) return toast('اكتب سبب الإلغاء', true);
@@ -421,11 +421,11 @@ async function closeShiftDlg(live) {
     el('label', { class: 'f', style: 'margin-top:10px' }, 'ملاحظات', note),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => {
       if (counted.value === '') return toast('اكتب الكاش المعدود', true);
-      act(e.currentTarget, async () => { await rpc('close_shift', { p_shift: live.shift.id, p_counted: +counted.value, p_counts: counts, p_note: note.value }); ov.remove(); await refreshMe(); toast('اتقفل الشيفت واتبعت التقرير للمالك'); renderApp(); });
+      act(e.currentTarget, async () => { await rpc('close_shift', { p_shift: live.shift.id, p_counted: +counted.value, p_counts: counts, p_note: note.value }); ov.remove(); await refreshMe(); toast('اتقفل الشيفت'); renderApp(); });
     } }, 'تقفيل وإرسال التقرير'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))], true);
 }
 function closeDayDlg() {
-  const ov = modal([el('h3', null, 'تقفيل حساب اليوم ' + S.biz), el('p', { class: 'notice warn' }, 'أي شيفت مفتوح هيتقفل تلقائيًا من غير عدّ للدرج، وتقرير اليوم هيتبعت للمالك. بعد التقفيل مش هينفع تفتح شيفت لنفس اليوم.'),
+  const ov = modal([el('h3', null, 'تقفيل حساب اليوم ' + S.biz), el('p', { class: 'notice warn' }, 'أي شيفت مفتوح هيتقفل تلقائيًا من غير عدّ للدرج، بعد التقفيل مش هينفع تفتح شيفت لنفس اليوم.'),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => { await rpc('close_day'); ov.remove(); await refreshMe(); toast('اتقفل حساب اليوم واتبعت التقرير'); renderApp(); }) }, 'تقفيل اليوم'),
       el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
@@ -457,7 +457,7 @@ function cashDlg(kind, after) {
   const cat = el('select', { class: 'i' }, EXPCATS.map(c => el('option', null, c))); const amt = el('input', { class: 'i', inputmode: 'decimal' }); const note = el('input', { class: 'i' });
   const pm = el('select', { class: 'i' }, Object.entries(EXPPAY).map(([k, v]) => el('option', { value: k }, k === 'drawer' ? 'من الخزنة (درج الكاشير)' : v)));
   const ttl = { exp: 'تسجيل مصروف', wd: 'سحب نقدي / مسحوبات طوارئ', in: 'إيداع فلوس حي في الدرج' }[kind];
-  const ov = modal([el('h3', null, ttl), kind === 'wd' ? el('p', { class: 'notice warn' }, 'السحب هيتخصم من الدرج ويتبعت للمالك فورًا.') : null,
+  const ov = modal([el('h3', null, ttl), kind === 'wd' ? el('p', { class: 'notice warn' }, 'السحب هيتخصم من الدرج.') : null,
     el('div', { class: 'grid' }, kind === 'exp' ? el('label', { class: 'f' }, 'البند', cat) : null, el('label', { class: 'f' }, 'المبلغ', amt), el('label', { class: 'f' }, 'البيان (إيه ولمين)', note),
       kind === 'exp' ? el('label', { class: 'f' }, 'طريقة الدفع', pm) : null,
       kind === 'exp' ? el('p', { class: 'small muted', style: 'margin:0' }, 'مشتريات الخامات الأفضل تتسجل من "المخزون ← استلام" عشان تدخل المخزون وتتحسب في تكلفة الأصناف.') : null),
