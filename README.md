@@ -24,7 +24,7 @@
 
 1. ارفع الملفات دي كلها في الريبو `katf-pos` (الفرع `main`).
 2. في الريبو: **Settings ← Pages ← Source: Deploy from a branch ← main / root ← Save**.
-3. بعد دقيقة الرابط هيبقى: `https://omarsameh-da.github.io/katf-pos/`
+3. بعد دقيقة الرابط هيبقى: `https://katf-pos.github.io/`
 
 ## الأمان (مهم)
 
@@ -53,7 +53,7 @@
 
 - النظام بيطبع نسختين (العميل والمحل) مقاس 80 مم.
 - عشان الطباعة تبقى فورية من غير نافذة: شغّل كروم على جهاز الكاشير بالاختصار ده:
-  `chrome.exe --kiosk-printing --app=https://omarsameh-da.github.io/katf-pos/`
+  `chrome.exe --kiosk-printing --app=https://katf-pos.github.io/`
   وخلي طابعة الفواتير هي **الطابعة الافتراضية** في ويندوز.
 - **فتح الدرج:** من إعدادات تعريف الطابعة في ويندوز (Printer Properties ← Device Settings / Cash Drawer) فعّل "Open cash drawer" عند الطباعة. الدرج بيتوصل في الطابعة بكابل RJ11.
 
