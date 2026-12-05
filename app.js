@@ -226,7 +226,7 @@ VIEWFN.pos = async () => {
     const cats = [...new Set(act.map(p => p.cat))];
     const sh = S.shift; const prodsEl = el('div', { class: 'prods' });
     left.replaceChildren(
-      !sh ? el('div', { class: 'notice bad', style: 'margin-bottom:12px' }, 'مفيش شيفت مفتوح. ', can('manager') ? el('button', { class: 'btn sm', onclick: () => openShiftDlg() }, 'افتح شيفت') : 'اطلب من المدير يفتح الشيفت') : null,
+      !sh ? el('div', { class: 'notice bad', style: 'margin-bottom:12px' }, 'مفيش شيفت مفتوح. ', S.dayClosed ? 'اليوم اتقفل' : el('button', { class: 'btn sm', onclick: () => openShiftDlg() }, 'افتح شيفت')) : null,
       el('div', { class: 'row', style: 'margin-bottom:10px' }, el('input', { class: 'i', style: 'flex:1', placeholder: 'ابحث عن صنف...', value: S.q, oninput: e => { S.q = e.target.value; drawList(); } }),
         can('manager') ? el('button', { class: 'btn o', onclick: async e => window.act(e.currentTarget, async () => { const [costs, inv] = await Promise.all([rpc('menu_costs'), rpc('inventory')]); prodDlg(null, null, inv || [], async () => { await loadProducts(); draw(); }); }) }, '+ صنف جديد بالريسبي') : null),
       el('div', { class: 'cats' }, el('button', { 'aria-pressed': String(!S.cat), onclick: () => { S.cat = ''; draw(); } }, 'الكل'),
@@ -729,7 +729,7 @@ VIEWFN.staff = async () => {
   const rows = await q(sb.from('staff').select('*').order('created_at'));
   const box = el('div', { class: 'grid' });
   box.append(el('div', { class: 'head' }, el('h2', null, 'الموظفين والصلاحيات'), el('button', { class: 'btn', onclick: () => staffDlg(null) }, 'موظف جديد')),
-    el('div', { class: 'notice' }, el('b', null, 'الموظف: '), 'يعمل طلبات ويطبع ويشوف طلباته بس. ', el('b', null, 'المدير: '), 'الشيفتات والخزنة والمخزون والمنيو والخصم والإلغاء. ', el('b', null, 'المالك: '), 'تقفيل الحسابات والداشبورد والتكاليف والأرباح وسجل الرقابة. ', el('b', null, 'المطور: '), 'إعدادات النظام والموظفين والباسوردات.'),
+    el('div', { class: 'notice' }, el('b', null, 'الموظف: '), 'يفتح الشيفت ويعمل طلبات ويطبع ويشوف طلباته بس. ', el('b', null, 'المدير: '), 'الشيفتات والخزنة والمخزون والمنيو والخصم والإلغاء. ', el('b', null, 'المالك: '), 'تقفيل الحسابات والداشبورد والتكاليف والأرباح وسجل الرقابة. ', el('b', null, 'المطور: '), 'إعدادات النظام والموظفين والباسوردات.'),
     el('div', { class: 'card' }, table(['الاسم', 'اسم المستخدم', 'الدور', 'الحالة', ''], rows.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, el('span', { class: 'ltr' }, s.username)),
       el('td', null, roleName(s)), el('td', null, s.active ? el('span', { class: 'pill on' }, 'نشط') : el('span', { class: 'pill off' }, 'موقوف')),
       el('td', null, el('button', { class: 'btn o sm', onclick: () => staffDlg(s) }, 'تعديل')))))));
