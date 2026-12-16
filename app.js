@@ -533,7 +533,7 @@ VIEWFN.orders = async () => {
     box.replaceChildren(
       el('div', { class: 'head' }, el('h2', null, can('manager') ? 'طلبات اليوم' : 'طلباتي'),
         el('div', { class: 'row' }, can('manager') ? el('input', { class: 'i', type: 'date', value: day, onchange: e => { day = e.target.value; load(); } }) : null, el('button', { class: 'btn o sm', onclick: load }, 'تحديث'))),
-      el('div', { class: 'kpis' }, kpi('عدد الطلبات', paid.length), kpi('إجمالي المبيعات', fmt(paid.reduce((s, r) => s + +r.total, 0)), true),
+      el('div', { class: 'kpis' }, kpi('عدد الطلبات', paid.length), can('owner') ? kpi('إجمالي المبيعات', fmt(paid.reduce((s, r) => s + +r.total, 0)), true) : null,
         kpi('ملغاة', rows.length - paid.length)),
       el('div', { class: 'card' }, table(['الرقم', 'الوقت', 'الكاشير', 'الدفع', 'الإجمالي', 'الحالة', ''], rows.map(r => el('tr', null,
         el('td', { class: 'b' }, el('span', { class: 'ltr' }, r.no), r.tab_label ? el('div', { class: 'small muted' }, r.tab_label) : null), el('td', null, tm(r.created_at)), el('td', null, nm[r.created_by] || '—'), el('td', null, PAYN[r.method]),
@@ -615,26 +615,26 @@ VIEWFN.shift = async () => {
   box.append(
     el('div', { class: 'head' }, el('h2', null, 'الشيفت ' + SH[sh.type] + ' · ' + sh.biz),
       el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'))),
-    el('div', { class: 'kpis' }, kpi('المبيعات', fmt(r.gross), true), kpi('عدد الطلبات', r.n), kpi('المتوقع في الدرج', fmt(live.expected)), kpi('مبيعات كاش', fmt(r.pay.cash.amt)),
-      kpi('إلكتروني', fmt(r.pay.instapay.amt + r.pay.visa.amt + r.pay.wallet.amt)), kpi('مصروفات وسحب من الدرج', fmt(r.exp_cash + r.wd))),
+    can('owner') ? el('div', { class: 'kpis' }, kpi('المبيعات', fmt(r.gross), true), kpi('عدد الطلبات', r.n), kpi('المتوقع في الدرج', fmt(live.expected)), kpi('مبيعات كاش', fmt(r.pay.cash.amt)),
+      kpi('إلكتروني', fmt(r.pay.instapay.amt + r.pay.visa.amt + r.pay.wallet.amt)), kpi('مصروفات وسحب من الدرج', fmt(r.exp_cash + r.wd))) : el('div', { class: 'kpis' }, kpi('عدد الطلبات', r.n), kpi('مصروفات من الدرج', fmt(r.exp_cash))),
     el('div', { class: 'g2' },
       el('div', { class: 'card' }, el('h3', null, 'الموجودين في الشيفت'), el('p', { class: 'small muted' }, 'فتحه ' + live.opened_by + ' الساعة ' + tm(sh.opened_at) + ' · رصيد الفتح ' + fmt(sh.open_cash)),
         table(['الاسم', 'الدور', 'من الساعة'], live.people.map(p => el('tr', null, el('td', { class: 'b' }, p.name), el('td', null, ROLE[p.role]), el('td', null, tm(p.in)))))),
       el('div', { class: 'card' }, el('h3', null, 'أداء الموظفين'),
-        table(['الموظف', 'طلبات', 'مبيعات', 'خصومات', 'إلغاء'], r.staff.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, s.n), el('td', null, fmt(s.sales)), el('td', null, fmt(s.disc)), el('td', null, s.voids)))))));
+        can('owner') ? table(['الموظف', 'طلبات', 'مبيعات', 'خصومات', 'إلغاء'], r.staff.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, s.n), el('td', null, fmt(s.sales)), el('td', null, fmt(s.disc)), el('td', null, s.voids)))) : table(['الموظف', 'طلبات'], r.staff.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, s.n)))))));
   return box;
 };
 async function closeShiftDlg(live) {
   const inv = await rpc('inventory') || [];
-  const counted = el('input', { class: 'i', inputmode: 'decimal', placeholder: num(live.expected) });
+  const counted = el('input', { class: 'i', inputmode: 'decimal', placeholder: can('owner') ? num(live.expected) : 'عدّ الدرج واكتب المبلغ' });
   const note = el('textarea', { class: 'i', rows: 2 });
   const counts = {};
   const diff = el('div', { class: 'b' });
-  counted.oninput = () => { const v = +counted.value; diff.textContent = counted.value === '' ? '' : (v - live.expected < 0 ? 'عجز ' + fmt(live.expected - v) : v - live.expected > 0 ? 'زيادة ' + fmt(v - live.expected) : 'الدرج مظبوط ✓'); diff.className = 'b ' + (v - live.expected < 0 ? 'red' : 'green'); };
+  counted.oninput = () => { if (!can('owner')) return; const v = +counted.value; diff.textContent = counted.value === '' ? '' : (v - live.expected < 0 ? 'عجز ' + fmt(live.expected - v) : v - live.expected > 0 ? 'زيادة ' + fmt(v - live.expected) : 'الدرج مظبوط ✓'); diff.className = 'b ' + (v - live.expected < 0 ? 'red' : 'green'); };
   let openTabs = []; try { openTabs = await rpc('tab_list') || []; } catch (e) { }
   const ov = modal([el('h3', null, 'تقفيل الشيفت ' + SHS[live.shift.type]),
     openTabs.length ? el('p', { class: 'notice warn' }, 'فيه ' + openTabs.length + ' حساب مفتوح لسه متدفعش (' + fmt(openTabs.reduce((a, t) => a + +t.total, 0) * (S.settings.vat_incl !== false ? 1 : 1 + (+S.settings.vat || 0) / 100)) + '): ' + openTabs.map(t => t.label).join('، ') + '. الحسابات دي هتفضل مفتوحة وتتدفع في الشيفت الجاي، ومش داخلة في الدرج دلوقتي.') : null,
-    el('div', { class: 'kpis' }, kpi('المتوقع في الدرج', fmt(live.expected), true), kpi('المبيعات', fmt(live.report.gross))),
+    can('owner') ? el('div', { class: 'kpis' }, kpi('المتوقع في الدرج', fmt(live.expected), true), kpi('المبيعات', fmt(live.report.gross))) : el('p', { class: 'notice' }, 'عدّ الفلوس اللي في الدرج واكتبها زي ما هي.'),
     el('div', { class: 'row', style: 'margin-top:12px' }, el('label', { class: 'f', style: 'flex:1' }, 'الكاش المعدود فعلًا في الدرج', counted)), diff,
     inv.length ? el('details', { style: 'margin-top:12px' }, el('summary', { class: 'b', style: 'cursor:pointer' }, 'جرد الخامات (اختياري): اكتب الكمية الفعلية للي عديته بس'),
       table(['الخامة', 'رصيد السيستم', 'الفعلي'], inv.map(i => el('tr', null, el('td', null, i.name), el('td', null, num(i.stock) + ' ' + UNITS[i.unit]),
@@ -663,7 +663,7 @@ VIEWFN.cash = async () => {
     box.replaceChildren(
       el('div', { class: 'head' }, el('h2', null, 'الخزنة والمصروفات'), el('div', { class: 'row' }, el('input', { class: 'i', type: 'date', value: day, onchange: e => { day = e.target.value; load(); } }),
         el('button', { class: 'btn', onclick: () => cashDlg('exp', load) }, 'تسجيل مصروف'), can('manager') ? el('button', { class: 'btn r', onclick: () => cashDlg('wd', load) }, 'سحب نقدي / طوارئ') : null, can('manager') ? el('button', { class: 'btn o', onclick: () => cashDlg('in', load) }, 'إيداع فلوس حي') : null)),
-      el('div', { class: 'kpis' }, live ? kpiX('الكاش المتوقع في الدرج الآن', live.expected, { dark: true }) : kpi('الدرج', 'مفيش شيفت مفتوح', true),
+      el('div', { class: 'kpis' }, !live ? kpi('الدرج', 'مفيش شيفت مفتوح', true) : can('owner') ? kpiX('الكاش المتوقع في الدرج الآن', live.expected, { dark: true }) : null,
         kpiX('المصروفات', sum('exp'), { sub: exps.length + ' عملية' }), kpiX('المسحوبات', sum('wd'), { tone: sum('wd') ? 'warn' : '' }), kpiX('الإيداعات', sum('in'))),
       el('div', { class: 'g2' },
         chartCard('المصروفات حسب البند', barsH(Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v })), { empty: 'مفيش مصروفات في اليوم ده' })),
