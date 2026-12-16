@@ -608,13 +608,13 @@ VIEWFN.shift = async () => {
     box.append(el('div', { class: 'card' }, el('h2', null, 'مفيش شيفت مفتوح'),
       el('p', { class: 'muted' }, 'يوم العمل: ' + S.biz + (S.dayClosed ? ' (متقفل)' : '') + '. الشيفت الصباحي 8ص–4م والمسائي 4م–1ص، والتقفيل التلقائي لليوم 1:30 بالليل.'),
       el('div', { class: 'row' }, S.dayClosed ? null : el('button', { class: 'btn', onclick: openShiftDlg }, 'فتح شيفت'),
-        S.dayClosed ? null : el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'))));
+        S.dayClosed ? null : el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'), el('button', { class: 'btn o', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'))));
     return box;
   }
   const r = live.report, sh = live.shift;
   box.append(
     el('div', { class: 'head' }, el('h2', null, 'الشيفت ' + SH[sh.type] + ' · ' + sh.biz),
-      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'))),
+      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'), el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'))),
     can('owner') ? el('div', { class: 'kpis' }, kpi('المبيعات', fmt(r.gross), true), kpi('عدد الطلبات', r.n), kpi('المتوقع في الدرج', fmt(live.expected)), kpi('مبيعات كاش', fmt(r.pay.cash.amt)),
       kpi('إلكتروني', fmt(r.pay.instapay.amt + r.pay.visa.amt + r.pay.wallet.amt)), kpi('مصروفات وسحب من الدرج', fmt(r.exp_cash + r.wd))) : el('div', { class: 'kpis' }, kpi('عدد الطلبات', r.n), kpi('مصروفات من الدرج', fmt(r.exp_cash))),
     el('div', { class: 'g2' },
@@ -624,6 +624,33 @@ VIEWFN.shift = async () => {
         can('owner') ? table(['الموظف', 'طلبات', 'مبيعات', 'خصومات', 'إلغاء'], r.staff.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, s.n), el('td', null, fmt(s.sales)), el('td', null, fmt(s.disc)), el('td', null, s.voids)))) : table(['الموظف', 'طلبات'], r.staff.map(s => el('tr', null, el('td', { class: 'b' }, s.name), el('td', null, s.n)))))));
   return box;
 };
+/* إيصال تقفيلة الشيفت 80مم. المتوقع والمبيعات بييجوا من السيرفر للمالك بس */
+async function drawClose(d) {
+  await fontsReady(); const W = 576, cv = document.createElement('canvas'); cv.width = W; cv.height = 4000; const x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, 4000); x.fillStyle = '#000'; x.direction = 'rtl'; let y = 16; const R = W - 24, L = 24;
+  const t = (s, f, al, xx, yy) => { x.font = f; x.textAlign = al; x.fillText(s, xx, yy); };
+  const line = () => { y += 6; x.fillRect(L, y, W - 48, 2); y += 10; };
+  const kv = (k, v, big) => { const f = (big ? '700 30px' : '400 23px') + ' Cairo'; const h = big ? 46 : 34; t(k, f, 'right', R, y + h - 10); x.direction = 'ltr'; t(String(v), f, 'left', L, y + h - 10); x.direction = 'rtl'; y += h; };
+  t('تقفيلة الشيفت ' + SHS[d.type], '700 38px Cairo', 'center', W / 2, y + 40); y += 60;
+  kv('يوم العمل', d.biz); kv('فتحه', d.opened_by || ''); kv('قفله', d.closed_by || 'تلقائي'); kv('وقت الفتح', tm(d.opened_at)); kv('وقت التقفيل', tm(d.closed_at)); line();
+  kv('المبلغ الافتتاحي', num(d.open_cash)); kv('عدد الطلبات', d.n);
+  kv('المعدود في الدرج', d.counted == null ? 'لم يتم العد' : num(d.counted), true);
+  if (d.expected != null) {
+    line(); kv('إجمالي المبيعات', num(d.gross)); kv('مبيعات كاش', num(d.cash)); kv('مبيعات إلكتروني', num(d.gross - d.cash));
+    kv('المفروض في الدرج', num(d.expected), true);
+    if (d.variance != null) kv(+d.variance < 0 ? 'العجز' : 'الزيادة', num(Math.abs(d.variance)), true);
+  }
+  line(); t('المصروفات من الدرج', '700 26px Cairo', 'right', R, y + 26); y += 38;
+  (d.expenses || []).forEach(e => { kv(e.category, num(e.amount)); const nt = String(e.note || '').slice(0, 48); if (nt) { t(nt, '400 19px Cairo', 'right', R, y + 18); y += 28; } });
+  kv('إجمالي المصروفات من الدرج', num(d.exp_total), true); line();
+  if (d.note) { t(('ملاحظات: ' + d.note).slice(0, 52), '400 21px Cairo', 'right', R, y + 22); y += 34; }
+  y += 30; t('توقيع المسلِّم: ....................', '400 23px Cairo', 'right', R, y); y += 56; t('توقيع المستلِم: ....................', '400 23px Cairo', 'right', R, y); y += 30;
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y / 8) * 8; out.getContext('2d').drawImage(cv, 0, 0); return out;
+}
+async function printClose(id) {
+  try { const d = await rpc('shift_slip', { p_shift: id || null }); if (!d) return toast('مفيش شيفت مقفول لسه', true); await printCanvases([await drawClose(d)]); }
+  catch (e) { toast('الطباعة ما اشتغلتش: ' + errMsg(e), true); }
+}
 async function closeShiftDlg(live) {
   const inv = await rpc('inventory') || [];
   const counted = el('input', { class: 'i', inputmode: 'decimal', placeholder: can('owner') ? num(live.expected) : 'عدّ الدرج واكتب المبلغ' });
@@ -642,7 +669,7 @@ async function closeShiftDlg(live) {
     el('label', { class: 'f', style: 'margin-top:10px' }, 'ملاحظات', note),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => {
       if (counted.value === '') return toast('اكتب الكاش المعدود', true);
-      act(e.currentTarget, async () => { await rpc('close_shift', { p_shift: live.shift.id, p_counted: +counted.value, p_counts: counts, p_note: note.value }); ov.remove(); await refreshMe(); toast('اتقفل الشيفت'); renderApp(); });
+      act(e.currentTarget, async () => { await rpc('close_shift', { p_shift: live.shift.id, p_counted: +counted.value, p_counts: counts, p_note: note.value }); ov.remove(); await refreshMe(); toast('اتقفل الشيفت'); renderApp(); await printClose(live.shift.id); });
     } }, 'تقفيل وإرسال التقرير'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))], true);
 }
 function closeDayDlg() {
