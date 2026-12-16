@@ -590,11 +590,16 @@ function voidDlg(o, after) {
 /* ============================ shift & day ============================ */
 function openShiftDlg() {
   const h = new Date().getHours(); const tp = el('select', { class: 'i' }, el('option', { value: 'm', selected: h >= 6 && h < 15 }, SH.m), el('option', { value: 'e', selected: !(h >= 6 && h < 15) }, SH.e));
-  const cash = el('input', { class: 'i', inputmode: 'decimal', value: '0' });
-  const ov = modal([el('h3', null, 'فتح شيفت'), el('div', { class: 'row' }, el('label', { class: 'f' }, 'الشيفت', tp), el('label', { class: 'f' }, 'رصيد الدرج عند الفتح', cash)),
-    el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
-      await rpc('open_shift', { p_type: tp.value, p_cash: +cash.value || 0 }); ov.remove(); await refreshMe(); toast('اتفتح الشيفت'); renderApp();
-    }) }, 'فتح الشيفت'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
+  const cash = el('input', { class: 'i', inputmode: 'decimal', placeholder: 'اكتب المبلغ (0 لو الدرج فاضي)' });
+  const ov = modal([el('h3', null, 'فتح شيفت'), el('div', { class: 'row' }, el('label', { class: 'f' }, 'الشيفت', tp), el('label', { class: 'f' }, 'المبلغ الافتتاحي في الدرج (إجباري)', cash)),
+    el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => {
+      // الأرقام العربية بتتحول لإنجليزية، والخانة الفاضية أو الغلط مرفوضة
+      const raw = cash.value.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.');
+      if (!/^(\d+(\.\d*)?|\.\d+)$/.test(raw)) { cash.focus(); return toast('اكتب المبلغ الافتتاحي الأول', true); }
+      act(e.currentTarget, async () => {
+      await rpc('open_shift', { p_type: tp.value, p_cash: +raw }); ov.remove(); await refreshMe(); toast('اتفتح الشيفت'); renderApp();
+      });
+    } }, 'فتح الشيفت'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
 VIEWFN.shift = async () => {
   await refreshMe();
