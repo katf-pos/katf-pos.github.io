@@ -167,10 +167,12 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 
 /* ============================ shell ============================ */
 const VIEWS = [
-  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'manager'], ['cash', 'الخزنة والمصروفات', 'manager'],
-  ['inv', 'المخزون', 'manager'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
+  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'super'], ['cash', 'الخزنة والمصروفات', 'super'],
+  ['inv', 'المخزون', 'super'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
   ['staff', 'الموظفين', 'admin'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
-const canView = v => v[2] === 'admin' ? !!(S.me && S.me.is_admin) : can(v[2]);
+// المشرف: موظف عادي + إضافة خامات واستلامها، تسجيل المصروفات، تقفيل الشيفت واليوم
+const isSuper = () => !!(can('manager') || (S.me && S.me.supervisor));
+const canView = v => v[2] === 'admin' ? !!(S.me && S.me.is_admin) : v[2] === 'super' ? isSuper() : can(v[2]);
 const defaultView = () => S.me.role === 'owner' ? 'dash' : 'pos';
 function topBar() {
   const sh = S.shift;
@@ -284,7 +286,7 @@ VIEWFN.pos = async () => {
         el('div', { id: 'chg', class: 'b green', style: 'margin-top:6px' }, rcvN >= t.total && S.cart.length ? 'الباقي للعميل: ' + fmt(rcvN - t.total) : '')) : null,
       S.tab ? null : el('button', { class: 'btn g big', style: 'margin-top:12px', disabled: !S.cart.length || !sh, onclick: e => checkout(e.currentTarget) }, 'ادفع دلوقتي واطبع'),
       S.tab ? null : el('button', { class: 'btn o big', style: 'margin-top:8px', disabled: !S.cart.length || !sh || S.disc.v > 0, title: S.disc.v > 0 ? 'الخصم بيتعمل وقت الدفع' : '', onclick: () => openTabDlg() }, 'حساب مفتوح · يدفع بعدين'),
-      can('manager') ? null : el('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'إلغاء الفاتورة محتاج موافقة مدير')));
+      can('owner') ? null : el('p', { class: 'small muted', style: 'margin:8px 0 0' }, 'إلغاء الفاتورة للمالك بس')));
   };
   const resetCart = () => { S.cart = []; S.tab = null; S.disc = { t: 'amt', v: 0, appr: null }; S.rcv = ''; S.pay = 'cash'; S.split = ''; S.cust = ''; S.vin = null; };
   const items = () => S.cart.map(l => ({ pid: l.pid, qty: l.qty, note: l.note }));
@@ -390,8 +392,7 @@ VIEWFN.pos = async () => {
       el('label', { class: 'f' }, 'الكمية (من ' + i.qty + ')', qn),
       el('div', { class: 'acts' }, el('button', { class: 'btn r', onclick: async e => {
         const n = Math.round(+qn.value || 0); if (n < 1 || n > i.qty) return toast('كمية غير صحيحة', true);
-        let ap = {}; if (!can('manager')) { const a = await approveDlg('شيل صنف من الحساب محتاج موافقة مدير.'); if (!a) return; ap = { p_user: a.user, p_pw: a.pw }; }
-        await act(e.currentTarget, async () => { await rpc('tab_remove_item', Object.assign({ p_item: i.id, p_qty: n }, ap)); closeModals(); await reloadTabs(); toast('اتشال من الحساب'); const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); });
+                await act(e.currentTarget, async () => { await rpc('tab_remove_item', { p_item: i.id, p_qty: n }); closeModals(); await reloadTabs(); toast('اتشال من الحساب'); const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); });
       } }, 'شيل'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
   }
   function moveDlg(t, after) {
@@ -540,7 +541,7 @@ VIEWFN.orders = async () => {
         el('td', null, r.status === 'paid' ? el('span', { class: 'pill on' }, 'مدفوعة') : el('span', { class: 'pill off', title: r.void_reason || '' }, 'ملغاة')),
         el('td', null, el('div', { class: 'row' },
           el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => printOrder(await rpc('order_detail', { p_id: r.id }), true)) }, 'طباعة'),
-          r.status === 'paid' ? el('button', { class: 'btn r sm', onclick: () => voidDlg(r, load) }, 'إلغاء') : null)))))));
+          r.status === 'paid' && can('owner') ? el('button', { class: 'btn r sm', onclick: () => voidDlg(r, load) }, 'إلغاء') : null)))))));
   };
   await load(); return box;
 };
@@ -581,9 +582,7 @@ function voidDlg(o, after) {
     el('label', { class: 'f' }, 'سبب الإلغاء', reason), el('label', { class: 'c', style: 'margin-top:10px' }, rs, 'رجّع الخامات للمخزون (الطلب ما اتعملش)'),
     el('div', { class: 'acts' }, el('button', { class: 'btn r', onclick: async e => {
       if (!reason.value.trim()) return toast('اكتب سبب الإلغاء', true);
-      const own = +o.disc > 0; let ap = {};
-      if (own ? !can('owner') : !can('manager')) { const a = await approveDlg(own ? 'الفاتورة دي عليها خصم، وإلغاؤها محتاج موافقة المالك (اكتب اسم مستخدم وباسورد المالك).' : 'إلغاء الفاتورة محتاج موافقة مدير.'); if (!a) return; ap = { p_user: a.user, p_pw: a.pw }; }
-      await act(e.currentTarget, async () => { await rpc('void_order', Object.assign({ p_id: o.id, p_reason: reason.value.trim(), p_restock: rs.checked }, ap)); ov.remove(); toast('اتلغت الفاتورة'); after && after(); });
+      await act(e.currentTarget, async () => { await rpc('void_order', { p_id: o.id, p_reason: reason.value.trim(), p_restock: rs.checked }); ov.remove(); toast('اتلغت الفاتورة'); after && after(); });
     } }, 'تأكيد الإلغاء'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
 
@@ -663,7 +662,7 @@ VIEWFN.cash = async () => {
     const exps = rows.filter(r => r.kind === 'exp'); const byCat = {}; exps.forEach(r => { byCat[r.category] = (byCat[r.category] || 0) + +r.amount; });
     box.replaceChildren(
       el('div', { class: 'head' }, el('h2', null, 'الخزنة والمصروفات'), el('div', { class: 'row' }, el('input', { class: 'i', type: 'date', value: day, onchange: e => { day = e.target.value; load(); } }),
-        el('button', { class: 'btn', onclick: () => cashDlg('exp', load) }, 'تسجيل مصروف'), el('button', { class: 'btn r', onclick: () => cashDlg('wd', load) }, 'سحب نقدي / طوارئ'), el('button', { class: 'btn o', onclick: () => cashDlg('in', load) }, 'إيداع فلوس حي'))),
+        el('button', { class: 'btn', onclick: () => cashDlg('exp', load) }, 'تسجيل مصروف'), can('manager') ? el('button', { class: 'btn r', onclick: () => cashDlg('wd', load) }, 'سحب نقدي / طوارئ') : null, can('manager') ? el('button', { class: 'btn o', onclick: () => cashDlg('in', load) }, 'إيداع فلوس حي') : null)),
       el('div', { class: 'kpis' }, live ? kpiX('الكاش المتوقع في الدرج الآن', live.expected, { dark: true }) : kpi('الدرج', 'مفيش شيفت مفتوح', true),
         kpiX('المصروفات', sum('exp'), { sub: exps.length + ' عملية' }), kpiX('المسحوبات', sum('wd'), { tone: sum('wd') ? 'warn' : '' }), kpiX('الإيداعات', sum('in'))),
       el('div', { class: 'g2' },
@@ -697,7 +696,7 @@ VIEWFN.inv = async () => {
     const value = inv.reduce((s, i) => s + Math.max(0, i.stock) * i.unit_cost, 0); const low = inv.filter(i => i.stock <= i.min_qty);
     box.replaceChildren(
       el('div', { class: 'head' }, el('h2', null, 'المخزون'), el('div', { class: 'row' }, el('button', { class: 'btn', onclick: () => ingDlg(null, load) }, 'خامة جديدة'),
-        el('button', { class: 'btn g', onclick: e => act(e.currentTarget, () => exportInventory(inv)) }, xlIcon(), ' تصدير Excel'))),
+        can('manager') ? el('button', { class: 'btn g', onclick: e => act(e.currentTarget, () => exportInventory(inv)) }, xlIcon(), ' تصدير Excel') : null)),
       el('div', { class: 'kpis' }, kpiX('قيمة المخزون بالتكلفة', value, { dark: true }), kpiX('خامات قربت تخلص', low.length, { fmt: n => num(n, 0), tone: low.length ? 'bad' : '' }),
         kpiX('تنتهي خلال 7 أيام', inv.filter(i => i.next_exp && i.next_exp <= addDays(today, 7)).length, { fmt: n => num(n, 0) }), kpiX('عدد الخامات', inv.length, { fmt: n => num(n, 0) })),
       inv.length ? el('div', { class: 'g2' },
@@ -708,8 +707,8 @@ VIEWFN.inv = async () => {
         const [c, t] = st(i); const exSoon = i.next_exp && i.next_exp <= addDays(today, 7);
         return el('tr', null, el('td', { class: 'b' }, i.name), el('td', null, num(i.stock) + ' ' + UNITS[i.unit]), el('td', { class: 'small' }, 'أدنى ' + num(i.min_qty) + ' · أقصى ' + num(i.max_qty)),
           el('td', null, num(i.unit_cost, 4)), el('td', null, num(i.used7)), el('td', { class: exSoon ? 'red b' : '' }, i.next_exp || '—'), el('td', null, el('span', { class: 'pill ' + c }, t)),
-          el('td', null, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => batchDlg(i, load) }, 'استلام'), el('button', { class: 'btn o sm', onclick: () => adjDlg(i, load) }, 'هالك / جرد'),
-            el('button', { class: 'btn o sm', onclick: () => batchesDlg(i) }, 'الدفعات'), el('button', { class: 'btn o sm', onclick: () => ingDlg(i, load) }, 'تعديل'))));
+          el('td', null, el('div', { class: 'row' }, el('button', { class: 'btn sm', onclick: () => batchDlg(i, load) }, 'استلام'), can('manager') ? el('button', { class: 'btn o sm', onclick: () => adjDlg(i, load) }, 'هالك / جرد') : null,
+            el('button', { class: 'btn o sm', onclick: () => batchesDlg(i) }, 'الدفعات'), can('manager') ? el('button', { class: 'btn o sm', onclick: () => ingDlg(i, load) }, 'تعديل') : null)));
       }))));
   };
   await load(); return box;
