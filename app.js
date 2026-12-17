@@ -33,11 +33,11 @@ const PAY = { cash: 'كاش', instapay: 'إنستاباي', visa: 'فيزا', wa
 const PAYN = Object.assign({ split: 'كاش + فيزا' }, PAY);
 const PAYB = Object.assign({}, PAY, { split: 'كاش + فيزا' });
 const vinDef = () => S.settings.vat_incl !== false;
-const vinGet = () => { if (!S.me || !can('manager')) return vinDef(); let v = null; try { v = localStorage.getItem('katf_vin'); } catch (e) { } return v == null ? vinDef() : v === '1'; };
+const vinGet = () => { if (!S.me) return vinDef(); let v = null; try { v = localStorage.getItem('katf_vin'); } catch (e) { } return v == null ? vinDef() : v === '1'; };
 document.addEventListener('keydown', e => {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || !window._posVin) return;
   if (e.code === 'KeyD' || e.key === 'd' || e.key === 'D') { e.preventDefault(); window._posVin(true); }
-  else if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R') && can('manager')) { e.preventDefault(); window._posVin(false); }
+  else if ((e.code === 'KeyR' || e.key === 'r' || e.key === 'R')) { e.preventDefault(); window._posVin(false); }
 });
 const ROLE = { staff: 'موظف', manager: 'مدير', owner: 'المالك' };
 const roleName = p => p && p.is_admin ? 'المطور' : ROLE[p && p.role] || '';
@@ -252,7 +252,7 @@ VIEWFN.pos = async () => {
     drawList(); cart();
   };
   let tabRedraw = null;
-  window._posVin = on => { if (!wrap.isConnected) { window._posVin = null; return; } if (!can('manager')) return;
+  window._posVin = on => { if (!wrap.isConnected) { window._posVin = null; return; }
     try { localStorage.setItem('katf_vin', on ? '1' : '0'); } catch (e) { } S.vin = vinGet(); if (!(tabRedraw && tabRedraw())) cart(); };
   const payBtns = (cur, set) => el('div', { class: 'pays', style: 'margin-top:10px' }, Object.entries(PAYB).map(([k, v]) => el('button', { 'aria-pressed': String(cur === k), onclick: () => set(k) }, v)));
   const splitBox = (total, val, set) => { const c = +val || 0, ok = c > 0 && c < total; return el('div', { style: 'margin-top:10px' },
