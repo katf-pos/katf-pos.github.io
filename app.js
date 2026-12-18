@@ -168,8 +168,8 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 
 /* ============================ shell ============================ */
 const VIEWS = [
-  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'staff'], ['cash', 'الخزنة والمصروفات', 'super'],
-  ['inv', 'المخزون', 'super'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
+  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'staff'], ['cash', 'الخزنة والمصروفات', 'staff'],
+  ['inv', 'المخزون', 'staff'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
   ['staff', 'الموظفين', 'admin'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
 // المشرف: موظف عادي + إضافة خامات واستلامها، تسجيل المصروفات، تقفيل الشيفت واليوم
 const isSuper = () => !!(can('manager') || (S.me && S.me.supervisor));
@@ -685,22 +685,21 @@ function closeDayDlg() {
 VIEWFN.cash = async () => {
   const box = el('div', { class: 'grid' }); let day = S.biz;
   const load = async () => {
-    const [rows, staff] = await Promise.all([q(sb.from('cash_moves').select('*').eq('biz', day).order('created_at', { ascending: false })), q(sb.from('staff').select('id,name'))]);
-    const nm = Object.fromEntries(staff.map(s => [s.id, s.name]));
+    const cd = await rpc('cash_day', { p_day: day }); const rows = cd.rows;
     const sum = k => rows.filter(r => r.kind === k).reduce((s, r) => s + +r.amount, 0);
     const live = S.shift ? await rpc('shift_live') : null;
     const exps = rows.filter(r => r.kind === 'exp'); const byCat = {}; exps.forEach(r => { byCat[r.category] = (byCat[r.category] || 0) + +r.amount; });
     box.replaceChildren(
-      el('div', { class: 'head' }, el('h2', null, 'الخزنة والمصروفات'), el('div', { class: 'row' }, el('input', { class: 'i', type: 'date', value: day, onchange: e => { day = e.target.value; load(); } }),
+      el('div', { class: 'head' }, el('h2', null, 'الخزنة والمصروفات'), el('div', { class: 'row' }, el('input', Object.assign({ class: 'i', type: 'date', value: day, max: S.biz, onchange: e => { if (e.target.value) { day = e.target.value; load(); } } }, can('manager') ? {} : { min: addDays(S.biz, -1) })),
         el('button', { class: 'btn', onclick: () => cashDlg('exp', load) }, 'تسجيل مصروف'), can('manager') ? el('button', { class: 'btn r', onclick: () => cashDlg('wd', load) }, 'سحب نقدي / طوارئ') : null, can('manager') ? el('button', { class: 'btn o', onclick: () => cashDlg('in', load) }, 'إيداع فلوس حي') : null)),
-      el('div', { class: 'kpis' }, !live ? kpi('الدرج', 'مفيش شيفت مفتوح', true) : can('owner') ? kpiX('الكاش المتوقع في الدرج الآن', live.expected, { dark: true }) : null,
+      el('div', { class: 'kpis' }, kpiX('Sales', cd.sales, { dark: true, sub: cd.n + ' طلب' }), kpiX('Cash In', cd.cin), kpiX('Cash Out', cd.cout), !live ? kpi('الدرج', 'مفيش شيفت مفتوح', true) : can('owner') ? kpiX('الكاش المتوقع في الدرج الآن', live.expected, { dark: true }) : null,
         kpiX('المصروفات', sum('exp'), { sub: exps.length + ' عملية' }), kpiX('المسحوبات', sum('wd'), { tone: sum('wd') ? 'warn' : '' }), kpiX('الإيداعات', sum('in'))),
       el('div', { class: 'g2' },
         chartCard('المصروفات حسب البند', barsH(Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ k, v })), { empty: 'مفيش مصروفات في اليوم ده' })),
         chartCard('المصروفات حسب طريقة الدفع', donut(Object.entries(EXPPAY).map(([k, v], i) => ({ k: v, v: exps.filter(r => payOf(r) === k).reduce((s, r) => s + +r.amount, 0), c: [CH.olive, CH.goldD, CH.red, CH.leaf][i] })), { empty: 'مفيش مصروفات في اليوم ده' }))),
       el('div', { class: 'card' }, table(['الوقت', 'النوع', 'البند', 'البيان', 'المبلغ', 'طريقة الدفع', 'بواسطة'], rows.map(r => el('tr', null, el('td', null, tm(r.created_at)),
         el('td', null, el('span', { class: 'pill ' + (r.kind === 'wd' ? 'off' : r.kind === 'in' ? 'on' : 'n') }, r.kind === 'exp' ? 'مصروف' : r.kind === 'wd' ? 'سحب' : 'إيداع')),
-        el('td', null, r.category), el('td', null, r.note), el('td', { class: 'b' }, fmt(r.amount)), el('td', null, r.kind === 'exp' ? el('span', { class: 'pm ' + payOf(r) }, EXPPAY[payOf(r)]) : 'الخزنة'), el('td', null, nm[r.created_by] || '—'))))));
+        el('td', null, r.category), el('td', null, r.note), el('td', { class: 'b' }, fmt(r.amount)), el('td', null, r.kind === 'exp' ? el('span', { class: 'pm ' + payOf(r) }, EXPPAY[payOf(r)]) : 'الخزنة'), el('td', null, r.by_name || '—'))))));
   };
   await load(); return box;
 };
@@ -724,6 +723,13 @@ function cashDlg(kind, after) {
 VIEWFN.inv = async () => {
   const box = el('div', { class: 'grid' });
   const load = async () => {
+    if (!can('manager') && !isSuper()) {
+      const bi = await rpc('inventory_basic') || [];
+      box.replaceChildren(el('div', { class: 'head' }, el('h2', null, 'المخزون · استلام خامات')),
+        el('div', { class: 'card' }, table(['الخامة', 'الرصيد', ''], bi.map(i => el('tr', null, el('td', { class: 'b' }, i.name), el('td', null, num(i.stock) + ' ' + UNITS[i.unit]),
+          el('td', null, el('button', { class: 'btn sm', onclick: () => batchDlg(i, load) }, 'استلام')))))));
+      return;
+    }
     const inv = await rpc('inventory') || []; const today = S.biz;
     const st = i => i.stock <= 0 ? ['off', 'نفد'] : i.stock <= i.min_qty ? ['w', 'قرب يخلص'] : (i.max_qty > 0 && i.stock > i.max_qty) ? ['n', 'فائض'] : ['on', 'تمام'];
     const value = inv.reduce((s, i) => s + Math.max(0, i.stock) * i.unit_cost, 0); const low = inv.filter(i => i.stock <= i.min_qty);

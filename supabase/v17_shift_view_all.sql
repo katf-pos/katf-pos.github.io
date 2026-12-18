@@ -25,3 +25,6 @@ begin
   perform private.close_shift_core(p_shift, p_counted, case when private.is_super() then p_counts else '{}'::jsonb end, p_note, false);
 end $$;
 -- shift_slip: need_super() replaced by need('staff') (applied via replace on live definition)
+
+-- v18 (same file): staff receive stock + expenses screen
+-- batch_receive: need_super() -> need('staff') ; new RPCs inventory_basic() and cash_day(date) (applied live, see app.js)
