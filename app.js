@@ -240,7 +240,7 @@ VIEWFN.pos = async () => {
     left.replaceChildren(
       !sh ? el('div', { class: 'notice bad', style: 'margin-bottom:12px' }, 'مفيش شيفت مفتوح. ', S.dayClosed ? 'اليوم اتقفل' : el('button', { class: 'btn sm', onclick: () => openShiftDlg() }, 'افتح شيفت')) : null,
       el('div', { class: 'row', style: 'margin-bottom:10px' }, el('input', { class: 'i', style: 'flex:1', placeholder: 'ابحث عن صنف...', value: S.q, oninput: e => { S.q = e.target.value; drawList(); } }),
-        sh && isSuper() ? el('button', { class: 'btn o', onclick: () => cashDlg('exp', () => { }) }, 'تسجيل مصروف') : null,
+        sh ? el('button', { class: 'btn o', onclick: () => cashDlg('exp', () => { }) }, 'تسجيل مصروف') : null,
         can('manager') ? el('button', { class: 'btn o', onclick: async e => window.act(e.currentTarget, async () => { const [costs, inv] = await Promise.all([rpc('menu_costs'), rpc('inventory')]); prodDlg(null, null, inv || [], async () => { await loadProducts(); draw(); }); }) }, '+ صنف جديد بالريسبي') : null),
       tabsStrip(),
       el('div', { class: 'cats' }, el('button', { 'aria-pressed': String(!S.cat), onclick: () => { S.cat = ''; draw(); } }, 'الكل'),
