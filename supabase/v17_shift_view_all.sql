@@ -15,3 +15,13 @@ begin
     'opened_by', private.staff_name(sh.opened_by),
     'people', (select coalesce(jsonb_agg(jsonb_build_object('name', st.name, 'role', st.role, 'in', ss.joined_at)), '[]') from public.shift_staff ss join public.staff st on st.id = ss.staff_id where ss.shift_id = sh.id));
 end $$;
+
+-- close_shift / shift_slip for every staff member (stock counts only honoured for supervisors)
+create or replace function public.close_shift(p_shift uuid, p_counted numeric, p_counts jsonb default '{}'::jsonb, p_note text default ''::text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform private.need('staff');
+  if p_counted is null then raise exception 'لازم تعدّ الدرج'; end if;
+  perform private.close_shift_core(p_shift, p_counted, case when private.is_super() then p_counts else '{}'::jsonb end, p_note, false);
+end $$;
+-- shift_slip: need_super() replaced by need('staff') (applied via replace on live definition)

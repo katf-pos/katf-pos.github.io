@@ -610,13 +610,13 @@ VIEWFN.shift = async () => {
     box.append(el('div', { class: 'card' }, el('h2', null, 'مفيش شيفت مفتوح'),
       el('p', { class: 'muted' }, 'يوم العمل: ' + S.biz + (S.dayClosed ? ' (متقفل)' : '') + '. الشيفت الصباحي 8ص–4م والمسائي 4م–1ص، والتقفيل التلقائي لليوم 1:30 بالليل.'),
       el('div', { class: 'row' }, S.dayClosed ? null : el('button', { class: 'btn', onclick: openShiftDlg }, 'فتح شيفت'),
-        S.dayClosed ? null : el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'), el('button', { class: 'btn o', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'))));
+        S.dayClosed || !isSuper() ? null : el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'), el('button', { class: 'btn o', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'))));
     return box;
   }
   const r = live.report, sh = live.shift;
   box.append(
     el('div', { class: 'head' }, el('h2', null, 'الشيفت ' + SH[sh.type] + ' · ' + sh.biz),
-      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'), ...(isSuper() ? [el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم')] : []))),
+      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'), el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), ...(isSuper() ? [el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم')] : []))),
     el('div', { class: 'kpis' }, kpiX('المبيعات', r.gross, { dark: true, sub: r.n + ' طلب' }), can('owner') ? kpiX('المتوقع في الدرج', live.expected) : null,
       ...[['cash', 'أوردرات كاش'], ['visa', 'أوردرات فيزا'], ['instapay', 'أوردرات انستا'], ['wallet', 'أوردرات محفظة']].map(([k, t]) => kpiX(t, r.pay[k].amt, { sub: r.pay[k].n + ' طلب' })),
       kpiX('كاش In (إيداع)', r.cin), kpiX('كاش Out (مصروفات وسحب)', +r.exp_cash + +r.wd)),
@@ -655,7 +655,7 @@ async function printClose(id) {
   catch (e) { toast('الطباعة ما اشتغلتش: ' + errMsg(e), true); }
 }
 async function closeShiftDlg(live) {
-  const inv = await rpc('inventory') || [];
+  const inv = isSuper() ? await rpc('inventory') || [] : [];
   const counted = el('input', { class: 'i', inputmode: 'decimal', placeholder: can('owner') ? num(live.expected) : 'عدّ الدرج واكتب المبلغ' });
   const note = el('textarea', { class: 'i', rows: 2 });
   const counts = {};
