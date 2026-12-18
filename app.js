@@ -168,7 +168,7 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 
 /* ============================ shell ============================ */
 const VIEWS = [
-  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'super'], ['cash', 'الخزنة والمصروفات', 'super'],
+  ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'staff'], ['cash', 'الخزنة والمصروفات', 'super'],
   ['inv', 'المخزون', 'super'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
   ['staff', 'الموظفين', 'admin'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
 // المشرف: موظف عادي + إضافة خامات واستلامها، تسجيل المصروفات، تقفيل الشيفت واليوم
@@ -616,9 +616,10 @@ VIEWFN.shift = async () => {
   const r = live.report, sh = live.shift;
   box.append(
     el('div', { class: 'head' }, el('h2', null, 'الشيفت ' + SH[sh.type] + ' · ' + sh.biz),
-      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'), el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم'))),
-    can('owner') ? el('div', { class: 'kpis' }, kpi('المبيعات', fmt(r.gross), true), kpi('عدد الطلبات', r.n), kpi('المتوقع في الدرج', fmt(live.expected)), kpi('مبيعات كاش', fmt(r.pay.cash.amt)),
-      kpi('إلكتروني', fmt(r.pay.instapay.amt + r.pay.visa.amt + r.pay.wallet.amt)), kpi('مصروفات وسحب من الدرج', fmt(r.exp_cash + r.wd))) : el('div', { class: 'kpis' }, kpi('عدد الطلبات', r.n), kpi('مصروفات من الدرج', fmt(r.exp_cash))),
+      el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'), ...(isSuper() ? [el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم')] : []))),
+    el('div', { class: 'kpis' }, kpiX('المبيعات', r.gross, { dark: true, sub: r.n + ' طلب' }), can('owner') ? kpiX('المتوقع في الدرج', live.expected) : null,
+      ...[['cash', 'أوردرات كاش'], ['visa', 'أوردرات فيزا'], ['instapay', 'أوردرات انستا'], ['wallet', 'أوردرات محفظة']].map(([k, t]) => kpiX(t, r.pay[k].amt, { sub: r.pay[k].n + ' طلب' })),
+      kpiX('كاش In (إيداع)', r.cin), kpiX('كاش Out (مصروفات وسحب)', +r.exp_cash + +r.wd)),
     el('div', { class: 'g2' },
       el('div', { class: 'card' }, el('h3', null, 'الموجودين في الشيفت'), el('p', { class: 'small muted' }, 'فتحه ' + live.opened_by + ' الساعة ' + tm(sh.opened_at) + ' · رصيد الفتح ' + fmt(sh.open_cash)),
         table(['الاسم', 'الدور', 'من الساعة'], live.people.map(p => el('tr', null, el('td', { class: 'b' }, p.name), el('td', null, ROLE[p.role]), el('td', null, tm(p.in)))))),
