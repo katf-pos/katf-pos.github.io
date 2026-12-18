@@ -771,14 +771,18 @@ function ingDlg(i, after) {
     }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
 function batchDlg(i, after) {
+  const simple = !can('manager') && !isSuper();
   const qy = el('input', { class: 'i', inputmode: 'decimal' }), cost = el('input', { class: 'i', inputmode: 'decimal' }), pr = el('input', { class: 'i', type: 'date' }), ex = el('input', { class: 'i', type: 'date' }), sup = el('input', { class: 'i' });
   const pay = el('select', { class: 'i' }, Object.entries(EXPPAY).map(([k, v]) => el('option', { value: k }, k === 'drawer' ? 'من الخزنة (درج الكاشير)' : v)), el('option', { value: 'none' }, 'آجل / متسجل قبل كده'));
   const ov = modal([el('h3', null, 'استلام ' + i.name), el('div', { class: 'grid' },
-    el('div', { class: 'row' }, el('label', { class: 'f' }, 'الكمية (' + UNITS[i.unit] + ')', qy), el('label', { class: 'f' }, 'إجمالي التكلفة (ج.م)', cost)),
-    el('div', { class: 'row' }, el('label', { class: 'f' }, 'تاريخ الإنتاج', pr), el('label', { class: 'f' }, 'تاريخ الانتهاء', ex)),
-    el('label', { class: 'f' }, 'المورد', sup), el('label', { class: 'f' }, 'الدفع', pay)),
+    el('div', { class: 'row' }, el('label', { class: 'f' }, 'الكمية (' + UNITS[i.unit] + ')', qy), el('label', { class: 'f' }, (simple ? 'السعر الإجمالي (ج.م)' : 'إجمالي التكلفة (ج.م)'), cost)),
+    ...(simple ? [el('label', { class: 'f' }, 'الدفع', pay), el('p', { class: 'notice warn', style: 'margin:0' }, 'راجع البند والكمية والسعر كويس، بعد الحفظ مش هينفع تتعدل.')]
+      : [el('div', { class: 'row' }, el('label', { class: 'f' }, 'تاريخ الإنتاج', pr), el('label', { class: 'f' }, 'تاريخ الانتهاء', ex)), el('label', { class: 'f' }, 'المورد', sup), el('label', { class: 'f' }, 'الدفع', pay)])),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
-      await rpc('batch_receive', { p_ing: i.id, p_qty: +qy.value, p_cost: +cost.value || 0, p_prod: pr.value || null, p_exp: ex.value || null, p_supplier: sup.value, p_pay: pay.value }); ov.remove(); toast('اتسجل الاستلام'); after();
+      const ar = v => v.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.');
+      if (!(+ar(qy.value) > 0)) { qy.focus(); throw new Error('اكتب الكمية'); }
+      if (simple && !(+ar(cost.value) > 0)) { cost.focus(); throw new Error('اكتب السعر'); }
+      await rpc('batch_receive', { p_ing: i.id, p_qty: +ar(qy.value), p_cost: +ar(cost.value) || 0, p_prod: pr.value || null, p_exp: ex.value || null, p_supplier: sup.value, p_pay: pay.value }); ov.remove(); toast('اتسجل الاستلام'); after();
     }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
 function adjDlg(i, after) {
