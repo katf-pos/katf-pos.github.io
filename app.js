@@ -240,6 +240,7 @@ VIEWFN.pos = async () => {
     left.replaceChildren(
       !sh ? el('div', { class: 'notice bad', style: 'margin-bottom:12px' }, 'مفيش شيفت مفتوح. ', S.dayClosed ? 'اليوم اتقفل' : el('button', { class: 'btn sm', onclick: () => openShiftDlg() }, 'افتح شيفت')) : null,
       el('div', { class: 'row', style: 'margin-bottom:10px' }, el('input', { class: 'i', style: 'flex:1', placeholder: 'ابحث عن صنف...', value: S.q, oninput: e => { S.q = e.target.value; drawList(); } }),
+        sh && isSuper() ? el('button', { class: 'btn o', onclick: () => cashDlg('exp', () => { }) }, 'تسجيل مصروف') : null,
         can('manager') ? el('button', { class: 'btn o', onclick: async e => window.act(e.currentTarget, async () => { const [costs, inv] = await Promise.all([rpc('menu_costs'), rpc('inventory')]); prodDlg(null, null, inv || [], async () => { await loadProducts(); draw(); }); }) }, '+ صنف جديد بالريسبي') : null),
       tabsStrip(),
       el('div', { class: 'cats' }, el('button', { 'aria-pressed': String(!S.cat), onclick: () => { S.cat = ''; draw(); } }, 'الكل'),
@@ -702,15 +703,18 @@ VIEWFN.cash = async () => {
   await load(); return box;
 };
 function cashDlg(kind, after) {
-  const cat = el('select', { class: 'i' }, EXPCATS.map(c => el('option', null, c))); const amt = el('input', { class: 'i', inputmode: 'decimal' }); const note = el('input', { class: 'i' });
+  const dl = el('datalist', { id: 'expItems' }, EXPCATS.filter(c => c !== 'تكاليف خامات').map(c => el('option', { value: c }))); const cat = el('input', { class: 'i', list: 'expItems', placeholder: 'اكتب البند، مثلًا: ثلج، مواصلات، نظافة' }); const amt = el('input', { class: 'i', inputmode: 'decimal' }); const note = el('input', { class: 'i', placeholder: 'اختياري' });
   const pm = el('select', { class: 'i' }, Object.entries(EXPPAY).map(([k, v]) => el('option', { value: k }, k === 'drawer' ? 'من الخزنة (درج الكاشير)' : v)));
   const ttl = { exp: 'تسجيل مصروف', wd: 'سحب نقدي / مسحوبات طوارئ', in: 'إيداع فلوس حي في الدرج' }[kind];
   const ov = modal([el('h3', null, ttl), kind === 'wd' ? el('p', { class: 'notice warn' }, 'السحب هيتخصم من الدرج.') : null,
-    el('div', { class: 'grid' }, kind === 'exp' ? el('label', { class: 'f' }, 'البند', cat) : null, el('label', { class: 'f' }, 'المبلغ', amt), el('label', { class: 'f' }, 'البيان (إيه ولمين)', note),
+    el('div', { class: 'grid' }, kind === 'exp' ? el('label', { class: 'f' }, 'البند', cat, dl) : null, el('label', { class: 'f' }, 'المبلغ', amt), el('label', { class: 'f' }, kind === 'exp' ? 'ملاحظة (اختياري)' : 'البيان (إيه ولمين)', note),
       kind === 'exp' ? el('label', { class: 'f' }, 'طريقة الدفع', pm) : null,
       kind === 'exp' ? el('p', { class: 'small muted', style: 'margin:0' }, 'مشتريات الخامات الأفضل تتسجل من "المخزون ← استلام" عشان تدخل المخزون وتتحسب في تكلفة الأصناف.') : null),
     el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
-      await rpc('cash_add', { p_kind: kind, p_category: cat.value, p_amount: +amt.value, p_from_drawer: pm.value === 'drawer', p_note: note.value, p_pay: kind === 'exp' ? pm.value : null }); ov.remove(); toast('اتسجل'); after();
+      const item = cat.value.trim(); const raw = amt.value.trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫', '.');
+      if (kind === 'exp' && !item) { cat.focus(); throw new Error('اكتب البند'); }
+      if (!/^(\d+(\.\d*)?|\.\d+)$/.test(raw) || !(+raw > 0)) { amt.focus(); throw new Error('اكتب المبلغ'); }
+      await rpc('cash_add', { p_kind: kind, p_category: item, p_amount: +raw, p_from_drawer: pm.value === 'drawer', p_note: note.value.trim() || item, p_pay: kind === 'exp' ? pm.value : null }); ov.remove(); toast('اتسجل'); after();
     }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
 }
 
