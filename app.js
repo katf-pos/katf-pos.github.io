@@ -617,7 +617,7 @@ VIEWFN.shift = async () => {
   box.append(
     el('div', { class: 'head' }, el('h2', null, 'الشيفت ' + SH[sh.type] + ' · ' + sh.biz),
       el('div', { class: 'row' }, el('button', { class: 'btn o sm', onclick: renderApp }, 'تحديث'), el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, () => printClose()) }, 'طباعة آخر تقفيلة'), el('button', { class: 'btn', onclick: () => closeShiftDlg(live) }, 'تقفيل الشيفت'), ...(isSuper() ? [el('button', { class: 'btn o', onclick: closeDayDlg }, 'تقفيل حساب اليوم')] : []))),
-    el('div', { class: 'kpis' }, kpiX('المبيعات', r.gross, { dark: true, sub: r.n + ' طلب' }), can('owner') ? kpiX('المتوقع في الدرج', live.expected) : null,
+    el('div', { class: 'kpis' }, kpiX('المبلغ الافتتاحي', sh.open_cash, { sub: 'فتح الشيفت ' + tm(sh.opened_at) }), kpiX('المبيعات', r.gross, { dark: true, sub: r.n + ' طلب' }), can('owner') ? kpiX('المتوقع في الدرج', live.expected) : null,
       ...[['cash', 'أوردرات كاش'], ['visa', 'أوردرات فيزا'], ['instapay', 'أوردرات انستا'], ['wallet', 'أوردرات محفظة']].map(([k, t]) => kpiX(t, r.pay[k].amt, { sub: r.pay[k].n + ' طلب' })),
       kpiX('كاش In (إيداع)', r.cin), kpiX('كاش Out (مصروفات وسحب)', +r.exp_cash + +r.wd)),
     el('div', { class: 'g2' },
