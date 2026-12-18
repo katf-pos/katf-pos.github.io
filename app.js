@@ -901,30 +901,34 @@ VIEWFN.dash = async () => {
 
 /* ============================ closing ============================ */
 VIEWFN.closing = async () => {
-  const box = el('div', { class: 'grid' }); const st = S.closing || (S.closing = { kind: 'day', ref: S.biz });
-  const KN = { day: 'يومي', week: 'أسبوعي', month: 'شهري' };
+  const box = el('div', { class: 'grid' }); const st = S.closing || (S.closing = { kind: 'day', ref: S.biz }); if (!st.type) st.type = 'e';
+  const KN = { day: 'يومي', shift: 'شيفت', week: 'أسبوعي', month: 'شهري' };
   const shift = n => { const [y, mo] = st.ref.split('-').map(Number);
+    if (st.kind === 'shift') { const i = (n > 0 ? 1 : -1) + (st.type === 'e' ? 1 : 0); st.type = (i % 2 + 2) % 2 ? 'e' : 'm'; st.ref = addDays(st.ref, Math.floor(i / 2)); if (st.ref > S.biz) st.ref = S.biz; load(); return; }
     st.ref = st.kind === 'day' ? addDays(st.ref, n) : st.kind === 'week' ? addDays(st.ref, 7 * n) : ymd(new Date(y, mo - 1 + n, 1)); if (st.ref > S.biz) st.ref = S.biz; load(); };
   const load = async () => {
     box.replaceChildren(el('div', { class: 'empty' }, 'جارِ الحساب...'));
-    const [c, h] = await Promise.all([rpc('closing', { p_kind: st.kind, p_ref: st.ref }), rpc('closing_history', { p_kind: st.kind })]);
+    const closingBar = (c, title, STAT) => el('div', { class: 'clbar card' },
+        el('div', { class: 'seg' }, Object.entries(KN).map(([k, v]) => el('button', { 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; st.ref = S.biz; if (k === 'shift') st.type = S.shift ? S.shift.type : 'e'; load(); } }, v))),
+        el('div', { class: 'nav2' }, el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي قبل', onclick: () => shift(-1) }, '→'),
+          el('div', { class: 'per' }, el('b', null, title), STAT ? el('span', { class: 'pill ' + STAT[0] }, STAT[1]) : null),
+          el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي بعد', disabled: st.kind === 'shift' ? (st.ref >= S.biz && st.type === 'e') : c.to >= S.biz, onclick: () => shift(1) }, '←'),
+          el('input', { class: 'i', type: 'date', value: st.ref, max: S.biz, onchange: e => { if (e.target.value) { st.ref = e.target.value; load(); } } })));
+    const isSh = st.kind === 'shift';
+    const [c, h] = await Promise.all([isSh ? rpc('closing_shift', { p_ref: st.ref, p_type: st.type }) : rpc('closing', { p_kind: st.kind, p_ref: st.ref }), isSh ? Promise.resolve([]) : rpc('closing_history', { p_kind: st.kind })]);
+    if (isSh && c.none) { box.replaceChildren(closingBar(c), el('div', { class: 'card' }, el('p', { class: 'muted' }, 'مفيش شيفت ' + SH[st.type] + ' في اليوم ده.'))); return; }
     const r = c.report, p = c.prev; const pct = (a, b) => b ? num(a / b * 100, 1) + '%' : '—';
-    const title = st.kind === 'day' ? DAYS[new Date(c.from + 'T12:00').getDay()] + ' ' + c.from : st.kind === 'week' ? 'أسبوع ' + c.from + ' ← ' + c.to : c.from.slice(0, 7);
+    const title = isSh ? 'الشيفت ' + SH[st.type] + ' · ' + c.from : st.kind === 'day' ? DAYS[new Date(c.from + 'T12:00').getDay()] + ' ' + c.from : st.kind === 'week' ? 'أسبوع ' + c.from + ' ← ' + c.to : c.from.slice(0, 7);
     const STAT = { closed: ['on', 'متقفل ✓'], running: ['w', 'الفترة لسه شغالة'], pending: ['off', c.open_days + ' يوم مستني تقفيل'] }[c.status];
-    const vsl = { day: 'عن اليوم اللي قبله', week: 'عن الأسبوع اللي فات', month: 'عن الشهر اللي فات' }[st.kind];
+    const vsl = { shift: 'عن الشيفت اللي قبله', day: 'عن اليوم اللي قبله', week: 'عن الأسبوع اللي فات', month: 'عن الشهر اللي فات' }[st.kind];
     const lines = [['إجمالي المبيعات', r.gross], ['(−) ضريبة القيمة المضافة ' + r.vat_rate + '%', r.vat], ['صافي المبيعات', r.net, 1], ['(−) تكلفة البضاعة المباعة', r.cost], ['مجمل الربح', r.gp, 1],
       ...Object.entries(r.exp).map(([k, v]) => ['(−) ' + k, v]), ['(−) هالك وعجز جرد', r.shrink], ['ربح التشغيل', r.op, 1], ['(−) ضريبة الدخل التقديرية ' + r.inc_tax_rate + '%', r.inc_tax], ['صافي الربح بعد الضرائب', r.np, 2]];
     box.replaceChildren(
       el('div', { class: 'head' }, el('div', null, el('h2', { style: 'margin:0' }, 'تقفيل الحسابات')),
         el('div', { class: 'row' },
-          el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => { await rpc('report_email', { p_from: c.from, p_to: c.to }); toast(S.mailReady ? 'التقرير اتبعت على ' + (S.settings.owner_email || 'الإيميل') : 'اتسجل، بس مفتاح الإيميل مش متحط لسه فمش هيوصل'); }) }, 'ابعت التقرير على الإيميل'),
-          el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(c.from, c.to, 'تقفيل ' + KN[st.kind]); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير الفترة Excel'))),
-      el('div', { class: 'clbar card' },
-        el('div', { class: 'seg' }, Object.entries(KN).map(([k, v]) => el('button', { 'aria-pressed': String(st.kind === k), onclick: () => { st.kind = k; st.ref = S.biz; load(); } }, v))),
-        el('div', { class: 'nav2' }, el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي قبل', onclick: () => shift(-1) }, '→'),
-          el('div', { class: 'per' }, el('b', null, title), el('span', { class: 'pill ' + STAT[0] }, STAT[1])),
-          el('button', { class: 'btn o sm', 'aria-label': 'الفترة اللي بعد', disabled: c.to >= S.biz, onclick: () => shift(1) }, '←'),
-          el('input', { class: 'i', type: 'date', value: st.ref, max: S.biz, onchange: e => { if (e.target.value) { st.ref = e.target.value; load(); } } }))),
+          isSh ? null : el('button', { class: 'btn o sm', onclick: e => act(e.currentTarget, async () => { await rpc('report_email', { p_from: c.from, p_to: c.to }); toast(S.mailReady ? 'التقرير اتبعت على ' + (S.settings.owner_email || 'الإيميل') : 'اتسجل، بس مفتاح الإيميل مش متحط لسه فمش هيوصل'); }) }, 'ابعت التقرير على الإيميل'),
+          isSh ? null : el('button', { class: 'btn g sm', onclick: e => act(e.currentTarget, async () => { await exportExcel(c.from, c.to, 'تقفيل ' + KN[st.kind]); toast('اتحمل ملف الإكسل'); }) }, xlIcon(), ' تصدير الفترة Excel'))),
+      closingBar(c, title, STAT),
       el('div', { class: 'kpis' }, kpiX('إجمالي المبيعات', r.gross, { dark: true, prev: p.gross, vs: vsl }), kpiX('عدد الطلبات', r.n, { fmt: n => num(n, 0), prev: p.n, vs: vsl }),
         kpiX('متوسط الفاتورة', r.avg, { prev: p.avg, vs: vsl }), kpiX('تكلفة الخامات', r.cost, { prev: p.cost, inverse: true, vs: vsl, sub: 'Food cost ' + pct(r.cost, r.net) }),
         kpiX('المصروفات التشغيلية', r.exp_total, { prev: p.exp_total, inverse: true, vs: vsl }), kpiX('صافي الربح', r.np, { dark: true, prev: p.np, vs: vsl, sub: 'هامش ' + pct(r.np, r.net) })),
@@ -932,18 +936,18 @@ VIEWFN.closing = async () => {
         el('div', { class: 'card ch' }, el('div', { class: 'chh' }, el('h3', null, 'قائمة الدخل · ' + title)),
           el('table', { class: 't stmt' }, el('tbody', null, lines.map(l => el('tr', { class: l[2] === 2 ? 'net' : l[2] ? 'sub' : '' }, el('td', null, l[0]), el('td', { class: 'num' }, fmt(l[1]))))))),
         el('div', { class: 'grid' },
-          st.kind === 'day'
+          st.kind === 'day' || isSh
             ? chartCard('الصباحي والمسائي', r.shifts.length ? barsH(r.shifts.map(s => ({ k: SHS[s.type], v: s.gross, s: s.variance == null ? (s.status === 'open' ? 'مفتوح' : 'تلقائي') : +s.variance < 0 ? 'عجز ' + num(-s.variance) : +s.variance > 0 ? 'زيادة ' + num(s.variance) : 'الدرج مظبوط', c: s.type === 'm' ? CH.goldD : CH.olive }))) : el('div', { class: 'ch-empty' }, 'مفيش شيفتات في اليوم ده'))
             : chartCard('المبيعات يوم بيوم', columns(c.days.map(x => ({ k: st.kind === 'week' ? DAYS[new Date(x.biz + 'T12:00').getDay()].replace('ال', '') : x.biz.slice(8), v: +x.gross })), { h: 180, label: 'المبيعات يوم بيوم' })),
           chartCard('طرق الدفع', donut(Object.entries(PAY).map(([k, v]) => ({ k: v, v: +r.pay[k].amt, c: PAYC[k] })))),
           chartCard('المصروفات حسب طريقة الدفع', donut(Object.entries(EXPPAY).map(([k, v], i) => ({ k: v, v: +(r.exp_pay || {})[k] || 0, c: [CH.olive, CH.goldD, CH.red, CH.leaf][i] })), { empty: 'مفيش مصروفات في الفترة دي' })))),
-      st.kind !== 'day' ? el('div', { class: 'card' }, el('h3', null, 'أيام الفترة'), table(['اليوم', 'الطلبات', 'المبيعات', 'المصروفات', 'الحالة'], c.days.map(x => el('tr', null,
+      st.kind !== 'day' && !isSh ? el('div', { class: 'card' }, el('h3', null, 'أيام الفترة'), table(['اليوم', 'الطلبات', 'المبيعات', 'المصروفات', 'الحالة'], c.days.map(x => el('tr', null,
         el('td', { class: 'b' }, DAYS[new Date(x.biz + 'T12:00').getDay()] + ' ' + x.biz), el('td', null, x.n), el('td', { class: 'b' }, fmt(x.gross)), el('td', null, fmt(x.exp)),
         el('td', null, x.closed ? el('span', { class: 'pill on' }, x.auto ? 'متقفل تلقائي' : 'متقفل') : x.biz === S.biz ? el('span', { class: 'pill w' }, 'شغال') : +x.gross || x.n ? el('span', { class: 'pill off' }, 'مش متقفل') : el('span', { class: 'pill n' }, 'مفيش حركة'))))))
         : el('div', { class: 'card' }, el('h3', null, 'الشيفتات'), table(['الشيفت', 'الموجودين', 'المبيعات', 'المتوقع', 'المعدود', 'الدرج'], r.shifts.map(s => el('tr', null, el('td', { class: 'b' }, SHS[s.type]), el('td', { class: 'small' }, s.people.join('، ')),
           el('td', { class: 'b' }, fmt(s.gross)), el('td', null, s.expected == null ? '—' : fmt(s.expected)), el('td', null, s.counted == null ? '—' : fmt(s.counted)),
           el('td', { class: +s.variance < 0 ? 'red b' : 'green' }, s.variance == null ? (s.status === 'open' ? 'مفتوح' : 'تلقائي') : +s.variance < 0 ? 'عجز ' + fmt(-s.variance) : +s.variance > 0 ? 'زيادة ' + fmt(s.variance) : 'مظبوط ✓'))))),
-      el('div', { class: 'card ch' }, el('div', { class: 'chh' }, el('h3', null, 'سجل التقفيلات (' + KN[st.kind] + ')')),
+      isSh ? null : el('div', { class: 'card ch' }, el('div', { class: 'chh' }, el('h3', null, 'سجل التقفيلات (' + KN[st.kind] + ')')),
         columns(h.slice().reverse().map(x => ({ k: st.kind === 'month' ? x.from.slice(5, 7) + '/' + x.from.slice(2, 4) : x.from.slice(8) + '/' + x.from.slice(5, 7), v: +x.gross, hi: x.from === c.from })), { h: 160, label: 'سجل التقفيلات' }),
         table(['الفترة', 'الطلبات', 'المبيعات', 'تكلفة الخامات', 'المصروفات', 'صافي الربح', 'الهامش', 'الحالة'], h.map(x => el('tr', { class: x.from === c.from ? 'sel' : '', style: 'cursor:pointer', onclick: () => { st.ref = x.from; load(); } },
           el('td', { class: 'b' }, st.kind === 'day' ? DAYS[new Date(x.from + 'T12:00').getDay()] + ' ' + x.from : st.kind === 'month' ? x.from.slice(0, 7) : x.from + ' ← ' + x.to),
