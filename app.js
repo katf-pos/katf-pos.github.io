@@ -44,6 +44,7 @@ const roleName = p => p && p.is_admin ? 'المطور' : ROLE[p && p.role] || ''
 const SH = { m: 'الصباحي (8ص–4م)', e: 'المسائي (4م–1ص)' };
 const SHS = { m: 'الصباحي', e: 'المسائي' };
 const UNITS = { g: 'جرام', ml: 'مل', pc: 'قطعة' };
+const TAKEAWAY_CAT = 'عروض التيك اواي'; // بتظهر في تبويبها بس، مش في «الكل» ولا في البحث
 const EXPCATS = ['تكاليف خامات', 'مصاريف مدفوعة', 'مرتبات', 'فواتير (كهرباء/مياه/غاز/نت)', 'نثريات', 'إيجار', 'صيانة', 'أخرى'];
 const ACT = { login: 'دخول', logout: 'خروج', setup: 'تجهيز النظام', staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', discount: 'خصم', void: 'إلغاء فاتورة',
   approve_fail: 'موافقة مدير غلط', shift_open: 'فتح شيفت', shift_close: 'تقفيل شيفت', day_close: 'تقفيل يوم', exp: 'مصروف', wd: 'سحب نقدي', in: 'إيداع فلوس حي',
@@ -247,7 +248,7 @@ VIEWFN.pos = async () => {
         cats.map(c => el('button', { 'aria-pressed': String(S.cat === c), onclick: () => { S.cat = c; draw(); } }, c))),
       prodsEl);
     function drawList() {
-      const l2 = act.filter(p => (!S.cat || p.cat === S.cat) && (!S.q || p.name.includes(S.q)));
+      const l2 = act.filter(p => (S.cat ? p.cat === S.cat : p.cat !== TAKEAWAY_CAT) && (!S.q || p.name.includes(S.q)));
       prodsEl.replaceChildren(...(l2.length ? l2.map(p => el('button', { class: 'prod', disabled: !sh, onclick: () => addToCart(p) }, el('span', { class: 'n' }, p.name), el('span', { class: 'p' }, fmt(p.price)))) : [el('div', { class: 'empty' }, 'مفيش أصناف')]));
     }
     drawList(); cart();
