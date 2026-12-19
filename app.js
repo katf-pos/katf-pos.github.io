@@ -308,18 +308,18 @@ VIEWFN.pos = async () => {
   });
   function openTabDlg() {
     let kind = 'table', no = null;
-    const busy = new Set(S.tabs.filter(t => t.kind === 'table').map(t => t.table_no));
+    const busy = {}; S.tabs.filter(t => t.kind === 'table').forEach(t => { busy[t.table_no] = (busy[t.table_no] || 0) + 1; });
     const name = el('input', { class: 'i', placeholder: 'اختياري: اسم العميل' });
     const grid = el('div', { class: 'tbl-grid' }), kb = el('div', { class: 'pays', style: 'grid-template-columns:1fr 1fr' });
     const draw = () => {
       kb.replaceChildren(el('button', { 'aria-pressed': String(kind === 'table'), onclick: () => { kind = 'table'; draw(); } }, 'صالة (طربيزة)'), el('button', { 'aria-pressed': String(kind === 'takeaway'), onclick: () => { kind = 'takeaway'; no = null; draw(); } }, 'تيك أواي'));
       grid.style.display = kind === 'table' ? '' : 'none';
-      grid.replaceChildren(...Array.from({ length: 20 }, (_, i) => i + 1).map(n => el('button', { 'aria-pressed': String(no === n), disabled: busy.has(n), title: busy.has(n) ? 'عليها حساب مفتوح' : '', onclick: () => { no = n; draw(); } }, n)));
+      grid.replaceChildren(...Array.from({ length: 20 }, (_, i) => i + 1).map(n => el('button', { 'aria-pressed': String(no === n), title: busy[n] ? 'عليها ' + busy[n] + ' حساب مفتوح' : '', onclick: () => { no = n; draw(); } }, n, busy[n] ? el('small', { class: 'pill w', style: 'margin-inline-start:4px' }, busy[n]) : null)));
     };
     draw();
     const ov = modal([el('h3', null, 'حساب مفتوح · العميل يدفع بعدين'), el('div', { class: 'kpis' }, kpi('قيمة الطلب', fmt(cartTotals().total), true)),
       el('div', { style: 'margin-top:10px' }, kb), grid, el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل', name),
-      el('p', { class: 'small muted' }, 'الطربيزات المتعلّمة عليها حساب مفتوح بالفعل، زوّد عليها من "الحسابات المفتوحة".'),
+      el('p', { class: 'small muted' }, 'الطربيزة ممكن يبقى عليها أكتر من حساب (كل عميل لوحده). الرقم الصغير جنب الطربيزة هو عدد الحسابات المفتوحة عليها. لو سبت الاسم فاضي هيتسمى "زبون 2" وهكذا.'),
       el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
         if (kind === 'table' && !no) throw new Error('اختار رقم الطربيزة');
         if (kind === 'takeaway' && !name.value.trim()) throw new Error('اكتب اسم العميل عشان تعرفه وقت الحساب');
@@ -399,13 +399,13 @@ VIEWFN.pos = async () => {
   }
   function moveDlg(t, after) {
     let kind = t.kind, no = t.table_no;
-    const busy = new Set(S.tabs.filter(x => x.kind === 'table' && x.id !== t.id).map(x => x.table_no));
+    const busy = {}; S.tabs.filter(x => x.kind === 'table' && x.id !== t.id).forEach(x => { busy[x.table_no] = (busy[x.table_no] || 0) + 1; });
     const name = el('input', { class: 'i', value: t.name || '' });
     const kb = el('div', { class: 'pays', style: 'grid-template-columns:1fr 1fr' }), grid = el('div', { class: 'tbl-grid' });
     const draw = () => {
       kb.replaceChildren(el('button', { 'aria-pressed': String(kind === 'table'), onclick: () => { kind = 'table'; draw(); } }, 'صالة (طربيزة)'), el('button', { 'aria-pressed': String(kind === 'takeaway'), onclick: () => { kind = 'takeaway'; draw(); } }, 'تيك أواي'));
       grid.style.display = kind === 'table' ? '' : 'none';
-      grid.replaceChildren(...Array.from({ length: 20 }, (_, i) => i + 1).map(n => el('button', { 'aria-pressed': String(no === n), disabled: busy.has(n), onclick: () => { no = n; draw(); } }, n)));
+      grid.replaceChildren(...Array.from({ length: 20 }, (_, i) => i + 1).map(n => el('button', { 'aria-pressed': String(no === n), title: busy[n] ? 'عليها ' + busy[n] + ' حساب مفتوح' : '', onclick: () => { no = n; draw(); } }, n, busy[n] ? el('small', { class: 'pill w', style: 'margin-inline-start:4px' }, busy[n]) : null)));
     };
     draw();
     const ov = modal([el('h3', null, 'نقل ' + t.label), kb, grid, el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل', name),
