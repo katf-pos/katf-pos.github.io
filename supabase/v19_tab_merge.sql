@@ -1,0 +1,3 @@
+-- v19: تجميع حسابات الطربيزة في شيك واحد (applied live)
+-- public.tab_merge(p_target uuid, p_sources uuid[]) : staff
+-- moves all items of the source open tabs to the target tab, marks sources 'cancelled', audit 'tab_merge'.

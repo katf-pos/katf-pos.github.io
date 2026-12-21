@@ -49,7 +49,7 @@ const EXPCATS = ['تكاليف خامات', 'مصاريف مدفوعة', 'مرت
 const ACT = { login: 'دخول', logout: 'خروج', setup: 'تجهيز النظام', staff_add: 'إضافة موظف', staff_edit: 'تعديل موظف', discount: 'خصم', void: 'إلغاء فاتورة',
   approve_fail: 'موافقة مدير غلط', shift_open: 'فتح شيفت', shift_close: 'تقفيل شيفت', day_close: 'تقفيل يوم', exp: 'مصروف', wd: 'سحب نقدي', in: 'إيداع فلوس حي',
   ing_add: 'إضافة خامة', ing_edit: 'تعديل خامة', batch: 'استلام خامات', waste: 'هالك', adj: 'تسوية جرد', product_add: 'صنف جديد', product_edit: 'تعديل صنف',
-  settings: 'تعديل الإعدادات', mail_key: 'مفتاح الإيميل', reprint: 'إعادة طباعة', drawer: 'فتح الدرج', tab_remove: 'شيل صنف من حساب مفتوح' };
+  settings: 'تعديل الإعدادات', mail_key: 'مفتاح الإيميل', reprint: 'إعادة طباعة', drawer: 'فتح الدرج', tab_remove: 'شيل صنف من حساب مفتوح', tab_merge: 'تجميع حسابات' };
 
 const S = { me: null, settings: {}, shift: null, biz: null, dayClosed: false, mailReady: false, products: [], view: 'pos',
   cart: [], cat: '', q: '', disc: { t: 'amt', v: 0, appr: null }, pay: 'cash', rcv: '', split: '', cust: '', vin: null, tab: null, tabs: [], lastAct: Date.now(), busy: false };
@@ -370,6 +370,7 @@ VIEWFN.pos = async () => {
           }) }, all ? 'ادفع الحساب كله واطبع' : 'ادفع المختار واطبع'),
           el('button', { class: 'btn', onclick: () => { S.tab = { id: t.id, label: t.label }; S.cart = []; ov.remove(); cart(); const st = $('#tabsStrip'); if (st) st.replaceWith(tabsStrip()); } }, '+ زوّد أصناف'),
           el('button', { class: 'btn o', onclick: () => moveDlg(t, () => { ov.remove(); }) }, 'نقل / تغيير الاسم'),
+          S.tabs.some(x => x.id !== t.id && x.kind === t.kind && (t.kind === 'table' ? x.table_no === t.table_no : false)) ? el('button', { class: 'btn o', onclick: () => mergeDlg(t, () => ov.remove()) }, 'تجميع حسابات الطربيزة') : null,
           el('button', { class: 'btn o', onclick: () => printTabBill(t) }, 'طباعة الحساب'),
           el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع')));
     };
@@ -396,6 +397,30 @@ VIEWFN.pos = async () => {
         const n = Math.round(+qn.value || 0); if (n < 1 || n > i.qty) return toast('كمية غير صحيحة', true);
                 await act(e.currentTarget, async () => { await rpc('tab_remove_item', { p_item: i.id, p_qty: n }); closeModals(); await reloadTabs(); toast('اتشال من الحساب'); const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt); });
       } }, 'شيل'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
+  }
+  function mergeDlg(t, after) {
+    const others = S.tabs.filter(x => x.id !== t.id && x.kind === 'table' && x.table_no === t.table_no);
+    const chosen = Object.fromEntries(others.map(x => [x.id, true]));
+    const list = el('div');
+    const draw = () => {
+      const ids = others.filter(x => chosen[x.id]);
+      list.replaceChildren(
+        ...others.map(x => el('label', { class: 'row', style: 'gap:8px;align-items:center;margin:6px 0' },
+          el('input', { type: 'checkbox', checked: !!chosen[x.id], onchange: e => { chosen[x.id] = e.target.checked; draw(); } }),
+          el('span', { class: 'b' }, x.label), el('span', { class: 'muted small' }, fmt(withVat(x.total))))),
+        el('div', { class: 'tot big', style: 'margin-top:8px' }, el('span', null, 'الإجمالي بعد التجميع'), el('span', null, fmt(withVat(t.total + ids.reduce((s, x) => s + x.total, 0))))));
+    };
+    draw();
+    const ov = modal([el('h3', null, 'تجميع حسابات طربيزة ' + t.table_no + ' في شيك واحد'),
+      el('p', { class: 'small muted' }, 'كل أصناف الحسابات المختارة هتتنقل على ' + t.label + ' وتتدفع مرة واحدة. العملية دي مش بترجع.'),
+      list,
+      el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
+        const ids = others.filter(x => chosen[x.id]).map(x => x.id);
+        if (!ids.length) throw new Error('اختار حساب واحد على الأقل');
+        const r = await rpc('tab_merge', { p_target: t.id, p_sources: ids });
+        ov.remove(); after && after(); await reloadTabs(); toast('اتجمعوا في ' + r.label);
+        const nt = S.tabs.find(x => x.id === t.id); if (nt) tabDlg(nt);
+      }) }, 'تجميع'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
   }
   function moveDlg(t, after) {
     let kind = t.kind, no = t.table_no;
@@ -982,6 +1007,7 @@ function auditText(a, d) {
     case 'staff_add': case 'staff_edit': return (d.name || '') + ' · ' + (ROLE[d.role] || '') + (d.pw_changed ? ' · تغيير باسورد' : '') + (d.active === false ? ' · موقوف' : '');
     case 'day_close': return d.biz + (d.auto ? ' · تلقائي' : '');
     case 'reprint': return d.no || '';
+    case 'tab_merge': return (d.from || '') + ' ← ' + (d.into || '');
     case 'tab_remove': return (d.tab || '') + ' · ' + (d.name || '') + ' × ' + (d.qty || '') + ' · ' + fmt(d.amount) + ' · موافقة ' + (d.approved_by || '');
     default: { const s = JSON.stringify(d); return s === '{}' ? '' : s.slice(0, 120); }
   }
