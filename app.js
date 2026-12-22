@@ -435,6 +435,21 @@ VIEWFN.pos = async () => {
     draw();
     const ov = modal([el('h3', null, 'نقل ' + t.label), kb, grid, el('label', { class: 'f', style: 'margin-top:10px' }, 'اسم العميل', name),
       el('div', { class: 'acts' }, el('button', { class: 'btn', onclick: e => act(e.currentTarget, async () => {
+        const same = kind === 'table' && no && no !== t.table_no ? S.tabs.filter(x => x.id !== t.id && x.kind === 'table' && x.table_no === no) : [];
+        if (same.length) {
+          const pickTarget = await new Promise(res => {
+            const o2 = modal([el('h3', null, 'طربيزة ' + no + ' عليها حساب مفتوح'), el('p', { class: 'small muted' }, 'تجمع ' + t.label + ' معاه في شيك واحد ولا يفضل حساب لوحده؟'),
+              ...same.map(x => el('button', { class: 'btn', style: 'display:block;width:100%;margin:6px 0', onclick: () => { o2.remove(); res(x); } }, 'ضمّه على ' + x.label + ' (شيك واحد)')),
+              el('button', { class: 'btn o', style: 'display:block;width:100%;margin:6px 0', onclick: () => { o2.remove(); res(false); } }, 'حساب منفصل على نفس الطربيزة'),
+              el('button', { class: 'btn o', style: 'display:block;width:100%;margin:6px 0', onclick: () => { o2.remove(); res(null); } }, 'رجوع')]);
+          });
+          if (pickTarget === null) return;
+          if (pickTarget) {
+            const r = await rpc('tab_merge', { p_target: pickTarget.id, p_sources: [t.id] });
+            ov.remove(); after && after(); await reloadTabs(); toast('اتجمع في ' + r.label);
+            const nt = S.tabs.find(x => x.id === pickTarget.id); if (nt) tabDlg(nt); return;
+          }
+        }
         const r = await rpc('tab_move', { p_tab: t.id, p_kind: kind, p_table: kind === 'table' ? no : null, p_name: name.value.trim() });
         ov.remove(); after && after(); await reloadTabs(); toast('اتنقل إلى ' + r.label);
       }) }, 'حفظ'), el('button', { class: 'btn o', onclick: () => ov.remove() }, 'رجوع'))]);
