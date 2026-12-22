@@ -169,7 +169,7 @@ setInterval(() => { if (S.me && !document.hidden) refreshMe().then(() => { if (S
 /* ============================ shell ============================ */
 const VIEWS = [
   ['pos', 'الكاشير', 'staff'], ['orders', 'الطلبات', 'staff'], ['disc', 'الخصومات', 'manager'], ['shift', 'الشيفت', 'staff'], ['cash', 'الخزنة والمصروفات', 'staff'],
-  ['inv', 'المخزون', 'staff'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
+  ['inv', 'المخزون', 'owner'], ['menu', 'المنيو والريسبي', 'manager'], ['dash', 'الداشبورد', 'owner'], ['closing', 'تقفيل الحسابات', 'owner'],
   ['staff', 'الموظفين', 'admin'], ['audit', 'سجل الرقابة', 'owner'], ['settings', 'الإعدادات', 'admin']];
 // المشرف: موظف عادي + إضافة خامات واستلامها، تسجيل المصروفات، تقفيل الشيفت واليوم
 const isSuper = () => !!(can('manager') || (S.me && S.me.supervisor));
